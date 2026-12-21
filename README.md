@@ -2,7 +2,7 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v0.2.0 preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v1.0.0 developer preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Login Flow v2 and app-password alternative; OS credential vault. Retains v0.1 account identity.
@@ -11,7 +11,10 @@ Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Taur
 - Direct/group creation, favorites, mark unread, member list, invite by server user ID.
 - Rich object placeholder resolution, authenticated conversation avatars and raster image previews. Files open in the system browser. Upload files up to 20 MiB using WebDAV and Talk OCS file share. Upload creates a unique folder in Files to avoid overwritten data; a failed share may leave an uploaded file.
 - Optional generic desktop notifications while app remains running. No push notification background daemon.
-- Native calls, HPB WebRTC, screen sharing, offline DB, full Markdown/attachment rendering and automatic application updates not implemented yet; browser call handoff remains.
+- Full Talk workspace launches the actual HTTPS server Talk UI in a separate, isolated web window for each account. Sign in independently; browser fallback remains for unsupported webview media, external SSO and popups.
+- Image viewer: thumbnail by default, original fetched through authenticated WebDAV only on zoom or explicit request, max 32 MiB. No original preview data persisted by the viewer.
+- Conversation notification levels respected by generic notifications.
+- Native calls, HPB WebRTC, desktop integration, screen sharing, offline DB, native rich rendering and automatic updates are not fully implemented. The actual server workspace is not proof of native feature parity. See [feature matrix](docs/FEATURE-PARITY.md).
 
 ## Build
 Rust stable, Node.js 22+, Tauri prerequisites; Xcode command line tools on macOS, MSVC/WebView2 on Windows.

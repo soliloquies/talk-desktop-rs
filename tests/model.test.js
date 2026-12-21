@@ -9,3 +9,10 @@ test("account identity and favorite sorting",()=>{
  assert.equal(M.own({actorType:"guests",actorId:"x"},{username:"x"}),false);
  assert.deepEqual(M.visible([{displayName:"Alice",lastActivity:100},{displayName:"Bob",lastActivity:2,isFavorite:true}],"all","").map(x=>x.displayName),["Bob","Alice"]);
 });
+test("notification levels never alert muted rooms and respect mention-only policy",()=>{
+ assert.equal(M.shouldNotify({notificationLevel:3,unreadMention:true}),false);
+ assert.equal(M.shouldNotify({notificationLevel:2,unreadMention:false}),false);
+ assert.equal(M.shouldNotify({notificationLevel:2,unreadMention:true}),true);
+ assert.equal(M.shouldNotify({notificationLevel:0,type:1}),true);
+ assert.equal(M.shouldNotify({notificationLevel:0,type:2,unreadMention:false}),false);
+});

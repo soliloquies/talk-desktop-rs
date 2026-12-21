@@ -1,3 +1,12 @@
+## v1.0.0 — compatibility developer preview
+
+- Existing Rust messaging and multi-account accounts/credentials retained on upgrade.
+- Added isolated per-account Talk workspace, using the actual server-provided web UI; separate login, browser fallback, and no RPC access to credentials from external pages. This makes advanced server-side features reachable without rebuilding the Talk frontend, but native media compatibility is not yet certified.
+- Added lazy thumbnail viewer with explicit original image retrieval on zoom; authenticated file-ID lookup through WebDAV, raster-only validation, original size limit 32 MiB, and no on-disk original cache. Preview memory budget bounded.
+- Added server notification-level settings and mention-aware generic notifications.
+- Added camera/microphone usage descriptions for macOS, cross-account and image-on-demand UI smoke assertions, and WebDAV path/identity security unit tests.
+- Windows 10/11 x64 and macOS 14+ ARM64 builds; prerelease only after both builds pass. Actual server Talk workspace, audio/video, HPB, screen sharing, native integrations and full feature parity still require device acceptance; not a stable or official release. See docs/FEATURE-PARITY.md and docs/TESTING.md.
+
 ## v0.2.0 — developer preview
 
 - Reworked compact desktop UI: fixed account rail and composer, independent conversation and message scrolling, date separators, grouped messages, avatars, unread/starred filters, search in loaded history, appearance settings.

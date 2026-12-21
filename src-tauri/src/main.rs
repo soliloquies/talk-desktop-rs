@@ -15,6 +15,15 @@ struct Account { id: String, server: String, username: String }
 struct Pending { server: String, endpoint: Url, token: String, started: Instant }
 struct Core { http: Client, accounts: Mutex<Vec<Account>>, pending: Mutex<HashMap<String, Pending>>, directory: PathBuf }
 
+
+fn main_only(window:&tauri::WebviewWindow)->Res<()> {
+    if window.label()!="main" {return Err("Command not available in web workspace".into());}
+    let url=window.url().map_err(|_|"Window unavailable")?;
+    if (url.scheme()=="tauri" && url.host_str()==Some("localhost")) ||
+       (url.scheme()=="http" && url.host_str()==Some("tauri.localhost")) {
+        Ok(())
+    }else{Err("Command not available from external websites".into())}
+}
 fn base(s: &str) -> Res<Url> {
     let mut u = Url::parse(s.trim()).map_err(|_| "Enter a valid HTTPS Nextcloud URL".to_string())?;
     if u.scheme() != "https" || u.host_str().is_none() || !u.username().is_empty() || u.password().is_some() || u.query().is_some() || u.fragment().is_some() {
@@ -62,9 +71,11 @@ async fn save_account(core:&Core,server:&str,username:&str,password:&str)->Res<A
     Ok(a)
 }
 #[tauri::command]
-fn accounts(core:State<'_,Core>)->Res<Vec<Account>>{Ok(core.accounts.lock().map_err(|_|"State unavailable")?.clone())}
+fn accounts(window:tauri::WebviewWindow,core:State<'_,Core>)->Res<Vec<Account>>{
+    main_only(&window)?;Ok(core.accounts.lock().map_err(|_|"State unavailable")?.clone())}
 #[tauri::command]
-async fn add_account(core:State<'_,Core>,server:String,username:String,password:String)->Res<Account>{
+async fn add_account(window:tauri::WebviewWindow,core:State<'_,Core>,server:String,username:String,password:String)->Res<Account>{
+    main_only(&window)?;
     save_account(&core,&server,&username,&password).await
 }
 #[derive(Deserialize)]
@@ -75,7 +86,8 @@ struct Poll { token:String, endpoint:String }
 #[serde(rename_all="camelCase")]
 struct LoginResult { server:String, login_name:String, app_password:String }
 #[tauri::command]
-async fn begin_login(core:State<'_,Core>,server:String)->Res<String>{
+async fn begin_login(window:tauri::WebviewWindow,core:State<'_,Core>,server:String)->Res<String>{
+    main_only(&window)?;
     let origin=base(&server)?;
     let r=core.http.post(origin.join("index.php/login/v2").map_err(|_|"Invalid URL")?).send().await.map_err(|_|"Login request failed")?;
     if !r.status().is_success(){return Err(format!("Login HTTP {}",r.status().as_u16()));}
@@ -91,7 +103,8 @@ async fn begin_login(core:State<'_,Core>,server:String)->Res<String>{
     Ok(id)
 }
 #[tauri::command]
-async fn poll_login(core:State<'_,Core>,id:String)->Res<Option<Account>>{
+async fn poll_login(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<Option<Account>>{
+    main_only(&window)?;
     let (server,endpoint,token)={
         let mut p=core.pending.lock().map_err(|_|"State unavailable")?;
         p.retain(|_,v|v.started.elapsed()<Duration::from_secs(600));
@@ -107,11 +120,14 @@ async fn poll_login(core:State<'_,Core>,id:String)->Res<Option<Account>>{
     Ok(Some(save_account(&core,&server,&data.login_name,&data.app_password).await?))
 }
 #[tauri::command]
-fn cancel_login(core:State<'_,Core>,id:String)->Res<()>{
+fn cancel_login(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<()>{
+    main_only(&window)?;
     core.pending.lock().map_err(|_|"State unavailable")?.remove(&id);Ok(())
 }
 #[tauri::command]
-fn remove_account(core:State<'_,Core>,id:String)->Res<()>{
+fn remove_account(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<()>{
+    main_only(&window)?;
+    if let Some(w)=window.app_handle().get_webview_window(&format!("talk-{id}")) {w.close().map_err(|_|"Close the Talk workspace first")?;}
     let mut a=core.accounts.lock().map_err(|_|"State unavailable")?;
     let mut next=a.clone();next.retain(|x|x.id!=id);
     match key(&id)?.delete_credential(){Ok(())|Err(keyring::Error::NoEntry)=>{},Err(_)=>return Err("Could not delete stored credentials".into())}
@@ -122,12 +138,14 @@ fn room_path(token:&str)->Res<String>{
     Ok(format!("ocs/v2.php/apps/spreed/api/v1/chat/{token}"))
 }
 #[tauri::command]
-async fn list_rooms(core:State<'_,Core>,id:String)->Res<Value>{
+async fn list_rooms(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<Value>{
+    main_only(&window)?;
     let a=account(&core,&id)?;let pwd=key(&id)?.get_password().map_err(|_|"Credential unavailable; add the account again")?;
     request(&core,&a,&pwd,Method::GET,"ocs/v2.php/apps/spreed/api/v4/room",&[],None).await
 }
 #[tauri::command]
-async fn get_messages(core:State<'_,Core>,id:String,token:String,before:Option<u64>,mark_read:Option<bool>)->Res<Value>{
+async fn get_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,before:Option<u64>,mark_read:Option<bool>)->Res<Value>{
+    main_only(&window)?;
     let a=account(&core,&id)?;let pwd=key(&id)?.get_password().map_err(|_|"Credential unavailable")?;
     let offset=before.unwrap_or(0).to_string();
     let mut q=vec![("lookIntoFuture","0"),("limit","50"),("setReadMarker",if before.is_some()||!mark_read.unwrap_or(false){"0"}else{"1"})];
@@ -135,28 +153,62 @@ async fn get_messages(core:State<'_,Core>,id:String,token:String,before:Option<u
     request(&core,&a,&pwd,Method::GET,&room_path(&token)?,&q,None).await
 }
 #[tauri::command]
-async fn send_message(core:State<'_,Core>,id:String,token:String,message:String,reply_to:Option<u64>)->Res<Value>{
+async fn send_message(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message:String,reply_to:Option<u64>)->Res<Value>{
+    main_only(&window)?;
     if message.trim().is_empty()||message.len()>32000{return Err("Message is empty or too large".into());}
     let a=account(&core,&id)?;let pwd=key(&id)?.get_password().map_err(|_|"Credential unavailable")?;
     let mut body=serde_json::json!({"message":message}); if let Some(reply)=reply_to {body["replyTo"]=serde_json::json!(reply);}
     request(&core,&a,&pwd,Method::POST,&room_path(&token)?,&[],Some(body)).await
 }
 #[tauri::command]
-fn open_call(core:State<'_,Core>,id:String,token:String)->Res<()>{
+fn open_call(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String)->Res<()>{
+    main_only(&window)?;
     room_path(&token)?;let a=account(&core,&id)?;
     open::that(endpoint(&a,&format!("call/{token}"))?.as_str()).map_err(|_|"Could not open browser".into())
+}
+// The real server Talk UI runs in a separate, unprivileged, per-account webview.
+#[tauri::command]
+async fn open_workspace(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:Option<String>)->Res<()>{
+    main_only(&window)?;
+    let a=account(&core,&id)?;
+    let profile=Uuid::parse_str(&a.id).map_err(|_|"Invalid account identifier")?;
+    let path=if let Some(t)=token {room_path(&t)?;format!("index.php/call/{t}")}else{"index.php/apps/spreed/".into()};
+    let target=endpoint(&a,&path)?;
+    let origin=base(&a.server)?;
+    let label=format!("talk-{}",a.id);
+    let app=window.app_handle();
+    if let Some(existing)=app.get_webview_window(&label){
+        // Do not navigate a live workspace away from an ongoing meeting.
+        existing.show().map_err(|_|"Could not show Talk workspace")?;
+        existing.set_focus().map_err(|_|"Could not focus Talk workspace")?;
+        return Ok(());
+    }
+    let builder=tauri::WebviewWindowBuilder::new(app,&label,tauri::WebviewUrl::External(target))
+      .title(format!("Talk workspace — {} ({})",a.username,origin.host_str().unwrap_or("")))
+      .inner_size(1200.0,800.0).min_inner_size(760.0,480.0)
+      .incognito(true)
+      .on_navigation(move |u|same_origin(&origin,u))
+      .on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny);
+    #[cfg(target_os="macos")]
+    let builder=builder.data_store_identifier(*profile.as_bytes());
+    #[cfg(target_os="windows")]
+    let builder=builder.data_directory(core.directory.join("web-workspaces").join(profile.to_string()));
+    builder.build().map_err(|_|"Could not open workspace; use the system browser")?;
+    Ok(())
 }
 fn credentials(core:&Core,id:&str)->Res<(Account,String)>{
     let a=account(core,id)?;let pwd=key(id)?.get_password().map_err(|_|"Credential unavailable")?;Ok((a,pwd))
 }
 fn room_v4(token:&str)->Res<String>{room_path(token)?;Ok(format!("ocs/v2.php/apps/spreed/api/v4/room/{token}"))}
 #[tauri::command]
-async fn server_capabilities(core:State<'_,Core>,id:String)->Res<Value>{
+async fn server_capabilities(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<Value>{
+    main_only(&window)?;
     let (a,pwd)=credentials(&core,&id)?;
     request(&core,&a,&pwd,Method::GET,"ocs/v2.php/cloud/capabilities",&[],None).await
 }
 #[tauri::command]
-async fn chat_action(core:State<'_,Core>,id:String,token:String,message_id:u64,action:String,value:Option<String>)->Res<Value>{
+async fn chat_action(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message_id:u64,action:String,value:Option<String>)->Res<Value>{
+    main_only(&window)?;
     if message_id==0{return Err("Invalid message ID".into());}
     let (a,pwd)=credentials(&core,&id)?;
     let path=format!("{}/{}",room_path(&token)?,message_id);
@@ -170,24 +222,28 @@ async fn chat_action(core:State<'_,Core>,id:String,token:String,message_id:u64,a
     request(&core,&a,&pwd,method,&path,&[],body).await
 }
 #[tauri::command]
-async fn room_action(core:State<'_,Core>,id:String,token:String,action:String,value:Option<String>)->Res<Value>{
+async fn room_action(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,action:String,value:Option<String>)->Res<Value>{
+    main_only(&window)?;
     let (a,pwd)=credentials(&core,&id)?;let room=room_v4(&token)?;
     let (method,path,body)=match action.as_str(){
       "favorite"=>(Method::POST,format!("{room}/favorite"),None),
       "unfavorite"=>(Method::DELETE,format!("{room}/favorite"),None),
       "unread"=>(Method::DELETE,format!("{}/read",room_path(&token)?),None),
       "read"=>(Method::POST,format!("{}/read",room_path(&token)?),None),
+      "notify"=>{let level=value.and_then(|v|v.parse::<u8>().ok()).filter(|v|*v<=3).ok_or("Invalid notification level")?;(Method::POST,format!("{room}/notify"),Some(serde_json::json!({"level":level})))},
       "rename"=>{let name=value.ok_or("Missing name")?;if name.trim().is_empty()||name.chars().count()>255{return Err("Invalid room name".into());}(Method::PUT,room,Some(serde_json::json!({"roomName":name})))},
       _=>return Err("Unsupported conversation action".into())
     };
     request(&core,&a,&pwd,method,&path,&[],body).await
 }
 #[tauri::command]
-async fn participants(core:State<'_,Core>,id:String,token:String)->Res<Value>{
+async fn participants(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String)->Res<Value>{
+    main_only(&window)?;
     let (a,pwd)=credentials(&core,&id)?;request(&core,&a,&pwd,Method::GET,&format!("{}/participants",room_v4(&token)?),&[("includeStatus","true")],None).await
 }
 #[tauri::command]
-async fn create_room(core:State<'_,Core>,id:String,kind:u8,name:String,invite:String)->Res<Value>{
+async fn create_room(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,kind:u8,name:String,invite:String)->Res<Value>{
+    main_only(&window)?;
     let (a,pwd)=credentials(&core,&id)?;
     let body=match kind {
       1 if !invite.trim().is_empty()=>serde_json::json!({"roomType":1,"invite":invite.trim()}),
@@ -197,32 +253,81 @@ async fn create_room(core:State<'_,Core>,id:String,kind:u8,name:String,invite:St
     request(&core,&a,&pwd,Method::POST,"ocs/v2.php/apps/spreed/api/v4/room",&[],Some(body)).await
 }
 #[tauri::command]
-async fn add_participant(core:State<'_,Core>,id:String,token:String,username:String)->Res<Value>{
+async fn add_participant(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,username:String)->Res<Value>{
+    main_only(&window)?;
     if username.trim().is_empty(){return Err("Enter a Nextcloud user ID".into());}
     let (a,pwd)=credentials(&core,&id)?;
     request(&core,&a,&pwd,Method::POST,&format!("{}/participants",room_v4(&token)?),&[],Some(serde_json::json!({"newParticipant":username.trim(),"source":"users"}))).await
 }
 #[tauri::command]
-async fn image_data(core:State<'_,Core>,id:String,kind:String,token:Option<String>,file_id:Option<u64>)->Res<String>{
+async fn image_data(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,kind:String,token:Option<String>,file_id:Option<u64>)->Res<String>{
+    main_only(&window)?;
     let (a,pwd)=credentials(&core,&id)?;
     let (path,q)=match kind.as_str(){
        "avatar"=>{let t=token.ok_or("Missing conversation")?;room_path(&t)?;(format!("ocs/v2.php/apps/spreed/api/v1/room/{t}/avatar"),vec![])},
        "preview"=>{let f=file_id.filter(|x|*x>0).ok_or("Invalid file ID")?;("index.php/core/preview".into(),vec![("fileId",f.to_string()),("x","640".into()),("y","400".into()),("a","true".into())])},
        _=>return Err("Unsupported image type".into())
     };
-    let mut response=core.http.get(endpoint(&a,&path)?).basic_auth(&a.username,Some(pwd)).header("OCS-APIRequest","true").query(&q).send().await.map_err(|_|"Image unavailable")?;
-    if !response.status().is_success(){return Err("Image unavailable".into());}
-    let mime=response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|h|h.to_str().ok()).unwrap_or("").split(';').next().unwrap_or("").to_string();
-    if !["image/png","image/jpeg","image/webp","image/gif"].contains(&mime.as_str()){return Err("Unsupported image format".into());}
-    const LIMIT:usize=2*1024*1024;let mut data=Vec::new();
-    if response.content_length().unwrap_or(0)>LIMIT as u64{return Err("Image too large".into());}
-    while let Some(chunk)=response.chunk().await.map_err(|_|"Image transfer failed")?{
-        if data.len()+chunk.len()>LIMIT{return Err("Image too large".into());}data.extend_from_slice(&chunk);
+    let response=core.http.get(endpoint(&a,&path)?).basic_auth(&a.username,Some(pwd)).header("OCS-APIRequest","true").query(&q).send().await.map_err(|_|"Image unavailable")?;
+    raster_data(response,2*1024*1024).await
+}
+async fn bounded_body(mut response:reqwest::Response,limit:usize)->Res<Vec<u8>>{
+    if !response.status().is_success(){return Err(format!("HTTP {}",response.status().as_u16()));}
+    if response.content_length().unwrap_or(0)>limit as u64{return Err("File exceeds viewer size limit; open it in Nextcloud".into());}
+    let mut data=Vec::new();
+    while let Some(chunk)=response.chunk().await.map_err(|_|"Transfer failed")?{
+        if data.len()+chunk.len()>limit{return Err("File exceeds viewer size limit; open it in Nextcloud".into());}data.extend_from_slice(&chunk);
     }
+    Ok(data)
+}
+fn raster_mime(data:&[u8])->Res<&'static str>{
+    if data.starts_with(b"\x89PNG\r\n\x1a\n"){Ok("image/png")}
+    else if data.starts_with(b"\xff\xd8\xff"){Ok("image/jpeg")}
+    else if data.starts_with(b"GIF87a")||data.starts_with(b"GIF89a"){Ok("image/gif")}
+    else if data.starts_with(b"RIFF")&&data.get(8..12)==Some(b"WEBP"){Ok("image/webp")}
+    else{Err("Unsupported image encoding; open it in Nextcloud".into())}
+}
+async fn raster_data(response:reqwest::Response,limit:usize)->Res<String>{
+    let data=bounded_body(response,limit).await?;
+    let mime=raster_mime(&data)?;
     Ok(format!("data:{mime};base64,{}",STANDARD.encode(data)))
 }
+fn xml_escape(s:&str)->String{s.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;")}
+fn dav_search_url(a:&Account,xml:&str,id:u64)->Res<Url>{
+    let doc=roxmltree::Document::parse(xml).map_err(|_|"Invalid WebDAV search response")?;
+    let root=dav_url(a,&[])?;
+    let prefix=format!("{}/",root.path().trim_end_matches('/'));
+    for entry in doc.descendants().filter(|n|n.has_tag_name(("DAV:","response"))){
+        let valid=entry.children().filter(|n|n.has_tag_name(("DAV:","propstat"))).any(|stat|{
+            let ok=stat.children().find(|n|n.has_tag_name(("DAV:","status"))).and_then(|n|n.text()).map(|t|t.split_whitespace().nth(1)==Some("200")).unwrap_or(false);
+            ok&&stat.descendants().any(|n|n.has_tag_name(("http://owncloud.org/ns","fileid"))&&n.text().and_then(|v|v.parse::<u64>().ok())==Some(id))
+        });
+        if !valid{continue;}
+        let Some(href)=entry.children().find(|n|n.has_tag_name(("DAV:","href"))).and_then(|n|n.text())else{continue};
+        let Ok(u)=root.join(href)else{continue};
+        if same_origin(&root,&u) && u.path().starts_with(&prefix) && u.path().len()>prefix.len() && u.query().is_none() && u.fragment().is_none() && !u.path().to_ascii_lowercase().contains("%2f") && !u.path().to_ascii_lowercase().contains("%5c"){return Ok(u);}
+    }
+    Err("Original not available through this account's WebDAV; open in Nextcloud".into())
+}
 #[tauri::command]
-fn open_file(core:State<'_,Core>,id:String,file_id:u64)->Res<()>{
+async fn original_image(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,file_id:u64)->Res<String>{
+    main_only(&window)?;
+    if file_id==0{return Err("Invalid file ID".into());}
+    let (a,pwd)=credentials(&core,&id)?;
+    let dav=endpoint(&a,"remote.php/dav/")?;
+    let scope=dav_url(&a,&[])?;
+    let scope=scope.path().strip_prefix(dav.path()).ok_or("Invalid WebDAV scope")?;
+    let body=format!(r#"<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:basicsearch><d:select><d:prop><oc:fileid/></d:prop></d:select><d:from><d:scope><d:href>/{}</d:href><d:depth>infinity</d:depth></d:scope></d:from><d:where><d:eq><d:prop><oc:fileid/></d:prop><d:literal>{file_id}</d:literal></d:eq></d:where><d:orderby/></d:basicsearch></d:searchrequest>"#,xml_escape(scope));
+    let response=core.http.request(Method::from_bytes(b"SEARCH").map_err(|_|"Invalid method")?,dav)
+      .basic_auth(&a.username,Some(&pwd)).header("Content-Type","application/xml").body(body).send().await.map_err(|_|"WebDAV lookup failed")?;
+    let xml=String::from_utf8(bounded_body(response,1024*1024).await?).map_err(|_|"Invalid WebDAV response")?;
+    let url=dav_search_url(&a,&xml,file_id)?;
+    let response=core.http.get(url).basic_auth(&a.username,Some(&pwd)).timeout(Duration::from_secs(120)).send().await.map_err(|_|"Original image download failed")?;
+    raster_data(response,32*1024*1024).await
+}
+#[tauri::command]
+fn open_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,file_id:u64)->Res<()>{
+    main_only(&window)?;
     if file_id==0{return Err("Invalid file ID".into());}
     let a=account(&core,&id)?;open::that(endpoint(&a,&format!("index.php/f/{file_id}"))?.as_str()).map_err(|_|"Could not open browser".into())
 }
@@ -236,7 +341,8 @@ fn dav_url(a:&Account,parts:&[&str])->Res<Url>{
     Ok(u)
 }
 #[tauri::command]
-async fn upload_file(core:State<'_,Core>,id:String,token:String,name:String,data:String)->Res<Value>{
+async fn upload_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,name:String,data:String)->Res<Value>{
+    main_only(&window)?;
     room_path(&token)?;let name=safe_filename(&name)?;
     const LIMIT:usize=20*1024*1024;
     if data.len()>LIMIT.div_ceil(3)*4{return Err("Files must be at most 20 MiB".into());}
@@ -253,7 +359,8 @@ async fn upload_file(core:State<'_,Core>,id:String,token:String,name:String,data
     request(&core,&a,&pwd,Method::POST,"ocs/v2.php/apps/files_sharing/api/v1/shares",&[],Some(serde_json::json!({"shareType":10,"shareWith":token,"path":path}))).await.map_err(|e|format!("File uploaded, but sharing failed ({e}). File is saved at {path}."))
 }
 #[tauri::command]
-fn notify_unread(app:tauri::AppHandle,count:u32)->Res<()>{
+fn notify_unread(window:tauri::WebviewWindow,app:tauri::AppHandle,count:u32)->Res<()>{
+    main_only(&window)?;
     if count==0{return Ok(());}
     app.notification().builder().title("Talk Desktop RS").body(format!("{count} new unread messages")).show().map_err(|_|"Desktop notifications unavailable".into())
 }
@@ -267,14 +374,22 @@ fn main(){
         Err(e)=>return Err(Box::new(e)),
       };
       let http=Client::builder().redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(30)).user_agent("TalkDesktopRS/0.2.0").build()?;
+        .timeout(Duration::from_secs(30)).user_agent("TalkDesktopRS/1.0.0").build()?;
       app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory});Ok(())
-    }).invoke_handler(tauri::generate_handler![accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,upload_file,notify_unread,server_capabilities])
+    }).invoke_handler(tauri::generate_handler![accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,upload_file,notify_unread,server_capabilities,open_workspace,original_image])
       .run(tauri::generate_context!()).expect("Unable to start Talk Desktop RS");
 }
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn original_href_is_account_scoped(){
+  let a=Account{id:"a".into(),server:"https://cloud.example:8443/nc/".into(),username:"alice".into()};
+  let xml=|href:&str|format!(r#"<d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:response><d:href>{href}</d:href><d:propstat><d:prop><oc:fileid>123</oc:fileid></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#);
+  assert!(dav_search_url(&a,&xml("/nc/remote.php/dav/files/alice/photo%20one.png"),123).is_ok());
+  for href in ["https://evil.example/nc/remote.php/dav/files/alice/a.png","/nc/remote.php/dav/files/bob/a.png","/nc/remote.php/dav/files/alice/../bob/a.png","/nc/remote.php/dav/files/alice/a%2Fb.png"]{assert!(dav_search_url(&a,&xml(href),123).is_err());}
+  assert!(dav_search_url(&a,&xml("/nc/remote.php/dav/files/alice/photo.png"),456).is_err());
+ }
+ #[test]fn raster_signature(){assert_eq!(raster_mime(b"\x89PNG\r\n\x1a\n").unwrap(),"image/png");assert!(raster_mime(b"<svg/>").is_err());}
  #[test]fn custom_port_and_subdirectory(){assert_eq!(base("https://cloud.example:8443/nc").unwrap().join("ocs/v2.php").unwrap().as_str(),"https://cloud.example:8443/nc/ocs/v2.php");}
  #[test]fn reject_unsafe_url(){for u in ["http://example.com","https://user:pass@example.com","https://example.com/#x","https://example.com/?a=b"]{assert!(base(u).is_err());}}
  #[test]fn file_names(){assert!(safe_filename("中文.txt").is_ok());assert!(safe_filename("../file").is_err());assert!(safe_filename("evil\\file").is_err());}

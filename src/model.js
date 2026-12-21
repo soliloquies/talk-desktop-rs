@@ -6,5 +6,6 @@
  const isSystem=m=>m?.messageType==="system"||m?.isSystemMessage===true;
  const own=(m,a)=>m?.actorType==="users"&&String(m.actorId)===String(a?.username);
  const visible=(rooms,filter,query)=>rooms.filter(r=>(filter!=="unread"||Number(r.unreadMessages)>0)&&(filter!=="favorite"||r.isFavorite)&&String(r.displayName||r.name||"").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(!!b.isFavorite)-Number(!!a.isFavorite)||Number(b.lastActivity||0)-Number(a.lastActivity||0));
- const api={text,files,preview,isSystem,own,visible};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
+ const shouldNotify=r=>{const level=Number(r.notificationLevel??0);return level===1||(level===0&&Number(r.type)===1)||((level===2||level===0)&&!!r.unreadMention);};
+ const api={text,files,preview,isSystem,own,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
 })(typeof window!=="undefined"?window:globalThis);
