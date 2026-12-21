@@ -10,20 +10,27 @@ impl Default for Settings{fn default()->Self{Self{calls_enabled:true,tray_enable
 struct Call { id:String,token:String,name:String,user:String }
 #[derive(Default)]
 struct Calls { baseline:HashMap<String,HashMap<String,i64>>,alerts:HashMap<(String,String),Call> }
-struct Desktop { settings:Mutex<Settings>,calls:Mutex<Calls>,file:PathBuf }
+struct Desktop { settings:Mutex<Settings>,calls:Mutex<Calls>,file:PathBuf,tray_available:bool }
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct Snapshot { calls_enabled:bool,tray_enabled:bool,calls:Vec<Call> }
+pub struct Snapshot { calls_enabled:bool,tray_enabled:bool,tray_available:bool,calls:Vec<Call> }
 fn restore(app:&tauri::AppHandle){if let Some(w)=app.get_webview_window("main"){let _=w.show();let _=w.unminimize();let _=w.set_focus();}}
 pub fn window_event(w:&tauri::Window,event:&tauri::WindowEvent){
  if w.label()=="main"{if let tauri::WindowEvent::CloseRequested{api,..}=event{
-  if w.try_state::<Desktop>().and_then(|d|d.settings.lock().ok().map(|s|s.tray_enabled)).unwrap_or(false){api.prevent_close();let _=w.hide();}
+  if w.try_state::<Desktop>().and_then(|d|d.settings.lock().ok().map(|s|d.tray_available&&s.tray_enabled)).unwrap_or(false){api.prevent_close();let _=w.hide();}
  }}
 }
-pub fn init(app:&tauri::AppHandle,dir:&std::path::Path)->Result<(),Box<dyn std::error::Error>>{
+pub fn init(app:&tauri::AppHandle,dir:&std::path::Path){
  let file=dir.join("desktop.json");
  let settings=fs::read(&file).ok().and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or_default();
- app.manage(Desktop{settings:Mutex::new(settings),calls:Mutex::new(Calls::default()),file});
+ let tray_available=match build_tray(app){
+  Ok(())=>{startup::record("tray-ready");true},
+  Err(_)=>{startup::record("tray-unavailable");false}
+ };
+ app.manage(Desktop{settings:Mutex::new(settings),calls:Mutex::new(Calls::default()),file,tray_available});
+ let app=app.clone();tauri::async_runtime::spawn(async move{loop{poll(&app).await;tokio::time::sleep(Duration::from_secs(5)).await;}});
+}
+fn build_tray(app:&tauri::AppHandle)->tauri::Result<()> {
  let show=MenuItem::with_id(app,"show","Open Talk",true,None::<&str>)?;
  let quit=MenuItem::with_id(app,"quit","Quit Talk",true,None::<&str>)?;
  let menu=Menu::with_items(app,&[&show,&quit])?;
@@ -32,7 +39,6 @@ pub fn init(app:&tauri::AppHandle,dir:&std::path::Path)->Result<(),Box<dyn std::
     .on_tray_icon_event(|tray,event|{if matches!(event,TrayIconEvent::Click{button:MouseButton::Left,button_state:MouseButtonState::Up,..}){restore(tray.app_handle());}});
  if let Some(icon)=app.default_window_icon(){tray=tray.icon(icon.clone());}
  tray.build(app)?;
- let app=app.clone();tauri::async_runtime::spawn(async move{loop{poll(&app).await;tokio::time::sleep(Duration::from_secs(5)).await;}});
  Ok(())
 }
 fn call_active(r:&Value)->bool{
@@ -81,7 +87,7 @@ pub fn forget_account(app:&tauri::AppHandle,id:&str){let d=app.state::<Desktop>(
 #[tauri::command]
 pub fn desktop_state(window:tauri::WebviewWindow)->Res<Snapshot>{
  main_only(&window)?;let d=window.app_handle().state::<Desktop>();let settings=d.settings.lock().map_err(|_|"Settings unavailable")?.clone();let mut calls:Vec<_>=d.calls.lock().map_err(|_|"Calls unavailable")?.alerts.values().cloned().collect();calls.sort_by(|a,b|(&a.id,&a.token).cmp(&(&b.id,&b.token)));
- Ok(Snapshot{calls_enabled:settings.calls_enabled,tray_enabled:settings.tray_enabled,calls})
+ Ok(Snapshot{calls_enabled:settings.calls_enabled,tray_enabled:d.tray_available&&settings.tray_enabled,tray_available:d.tray_available,calls})
 }
 #[tauri::command]
 pub fn desktop_settings(window:tauri::WebviewWindow,calls_enabled:bool,tray_enabled:bool)->Res<()>{

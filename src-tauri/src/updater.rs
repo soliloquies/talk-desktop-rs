@@ -6,6 +6,9 @@ const PUBLIC_KEY:Option<&str>=option_env!("TALK_UPDATE_PUBKEY");
 const BASE_URL:Option<&str>=option_env!("TALK_UPDATE_BASE_URL");
 const RELEASES:&str="https://github.com/soliloquies/talk-desktop-rs/releases";
 struct UpdateLock(AtomicBool);
+pub fn configured()->bool{
+    PUBLIC_KEY.is_some_and(|v|!v.trim().is_empty()) && BASE_URL.is_some_and(|v|!v.trim().is_empty())
+}
 #[derive(Serialize)]
 pub struct UpdateStatus {status:String,message:String,version:Option<String>}
 fn channel(app:&tauri::AppHandle)->Res<Option<Updater>>{

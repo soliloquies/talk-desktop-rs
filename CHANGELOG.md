@@ -1,3 +1,10 @@
+## v1.1.1 — startup reliability hotfix
+- Optional tray failure no longer aborts startup or hides the window; background call polling stays available.
+- Unsigned builds no longer initialize an unused updater plugin.
+- Add per-process, stage-only startup diagnostics and a Windows error dialog for returned startup errors; never log credentials, URLs, account metadata or panic payloads.
+- Windows release CI silently installs the NSIS package, launches the actual installed executable, and requires a visible main window and frontend-to-native readiness signal before publishing.
+- Preserve existing account files and credentials; invalid account metadata is not automatically overwritten. Real-device and server acceptance remain outstanding.
+
 ## v1.1.0 — desktop interaction preview
 - Fixed keyboard send path (including null submitter), Shift+Enter newline, IME safety and composer Unicode emoji picker.
 - Native independent image window, wheel and button zoom, drag pan, fit, keyboard shortcuts, account-bound IPC and original on demand.

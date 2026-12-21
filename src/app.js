@@ -167,8 +167,8 @@ async function refreshMessages({older=false,force=false}={}){
  }catch(e){if(current(c))notice(fail(e));}
  finally{busyByGeneration.delete(c.g);}
 }
-async function reloadAccounts(id){
- accounts=await invoke("accounts");if(id)selected=id;else if(!accounts.some(a=>a.id===selected))selected=accounts[0]?.id||null;resetRoom();renderRail();renderRooms();if(selected)loadCaps(selected);await refreshRooms();
+async function reloadAccounts(id,reportReady=false){
+ accounts=await invoke("accounts");if(id)selected=id;else if(!accounts.some(a=>a.id===selected))selected=accounts[0]?.id||null;resetRoom();renderRail();renderRooms();if(reportReady)await invoke("ui_ready");if(selected)loadCaps(selected);await refreshRooms();
 }
 async function changeRoom(action,value=null){
  if(!token)return;const c=nowRoom();try{await invoke("room_action",{id:c.id,token:c.token,action,value});if(current(c)){if(action==="unread"){saveDraft();resetRoom();}await refreshRooms();markActiveRoom();}}
@@ -251,6 +251,8 @@ async function refreshDesktop(){
  try{const state=await invoke("desktop_state");if(!state||!Array.isArray(state.calls))return;
  $("callAlerts").hidden=state.calls.length===0;$("callAlerts").replaceChildren(...state.calls.map(c=>{const row=make("div",null,"callAlert");row.append(make("span","☎ "+c.name+" · "+c.user+" — Call active"),button("Join",async()=>{try{await invoke("join_detected_call",{id:c.id,token:c.token});}catch(e){notice(fail(e));}},"primary"),button("Dismiss",()=>invoke("dismiss_call",{id:c.id,token:c.token}).then(refreshDesktop).catch(e=>notice(fail(e)))));return row;}));
  $("backgroundCalls").checked=state.callsEnabled;$("closeToTray").checked=state.trayEnabled;
+ $("closeToTray").disabled=state.trayAvailable===false;
+ $("trayStatus").hidden=state.trayAvailable!==false;
  }catch{}
 }
 $("backgroundCalls").onchange=()=>invoke("desktop_settings",{callsEnabled:$("backgroundCalls").checked,trayEnabled:$("closeToTray").checked}).catch(e=>notice(fail(e)));
@@ -268,4 +270,4 @@ $("dismissUpdate").onclick=()=>$("updateBanner").hidden=true;
 $("installUpdate").onclick=async()=>{if(!availableUpdate||!confirm("Install the verified update now? Talk will restart. Finish your calls first."))return;
  $("installUpdate").disabled=true;try{await invoke("install_update",{version:availableUpdate});}catch(e){notice(fail(e));}finally{$("installUpdate").disabled=false;}};
 setInterval(refreshDesktop,3000);refreshDesktop();setTimeout(()=>checkUpdate(),1500);setInterval(()=>checkUpdate(),6*60*60*1000);
-setInterval(refreshRooms,20000);setInterval(()=>refreshMessages(),6000);reloadAccounts().catch(e=>notice(fail(e)));
+setInterval(refreshRooms,20000);setInterval(()=>refreshMessages(),6000);reloadAccounts(null,true).catch(e=>notice(fail(e)));

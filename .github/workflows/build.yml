@@ -75,6 +75,10 @@ jobs:
             unset TALK_UPDATE_PUBKEY TALK_UPDATE_BASE_URL TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
             npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
           fi
+      - name: Windows installed-app startup smoke
+        if: matrix.label == 'windows-x64'
+        shell: pwsh
+        run: ./scripts/windows-startup-smoke.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: TalkDesktopRS-${{ matrix.label }}

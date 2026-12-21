@@ -7,6 +7,7 @@ use tauri::{Manager, State};
 mod desktop;
 mod viewer;
 mod updater;
+mod startup;
 use uuid::Uuid;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tauri_plugin_notification::NotificationExt;
@@ -377,19 +378,37 @@ fn notify_unread(window:tauri::WebviewWindow,app:tauri::AppHandle,count:u32)->Re
 }
 
 fn main(){
-    tauri::Builder::default().plugin(tauri_plugin_notification::init()).plugin(tauri_plugin_updater::Builder::new().build()).on_window_event(desktop::window_event).setup(|app|{
+    startup::record("process-start");
+    // Release Windows binaries have no console; never log panic payloads (may contain private data).
+    std::panic::set_hook(Box::new(|_| startup::panic_hook()));
+    let builder=tauri::Builder::default().plugin(tauri_plugin_notification::init());
+    let builder=if updater::configured(){builder.plugin(tauri_plugin_updater::Builder::new().build())}else{builder};
+    let result=builder.on_window_event(desktop::window_event).setup(|app|{
+      startup::record("setup-start");
       let directory=app.path().app_data_dir()?;
+      startup::record("account-load");
       let accounts=match fs::read(directory.join("accounts.json")){
-        Ok(bytes)=>serde_json::from_slice(&bytes)?,
+        Ok(bytes)=>serde_json::from_slice(&bytes).map_err(|_|std::io::Error::new(std::io::ErrorKind::InvalidData,"Account metadata is invalid; original file was not changed"))?,
         Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Vec::new(),
         Err(e)=>return Err(Box::new(e)),
       };
+      startup::record("http-init");
       let http=Client::builder().redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(30)).user_agent("TalkDesktopRS/1.1.0").build()?;
+        .timeout(Duration::from_secs(30)).user_agent(concat!("TalkDesktopRS/",env!("CARGO_PKG_VERSION"))).build()?;
       app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory:directory.clone()});
-      viewer::init(app.handle());desktop::init(app.handle(),&directory)?;updater::init(app.handle());Ok(())
-    }).invoke_handler(tauri::generate_handler![accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,upload_file,notify_unread,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
-      .run(tauri::generate_context!()).expect("Unable to start Talk Desktop RS");
+      viewer::init(app.handle());
+      updater::init(app.handle());
+      startup::record("desktop-init");
+      desktop::init(app.handle(),&directory);
+      startup::record("setup-complete");
+      Ok(())
+    }).invoke_handler(tauri::generate_handler![startup::ui_ready,accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,upload_file,notify_unread,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
+       .run(tauri::generate_context!());
+    if result.is_err(){
+        startup::record("startup-failed");
+        startup::show_fatal();
+        std::process::exit(1);
+    }
 }
 #[cfg(test)]
 mod tests{
