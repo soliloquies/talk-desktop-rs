@@ -1,5 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-<rect x="70" y="70" width="884" height="884" rx="206" fill="#17382e"/>
-<path d="M256 310Q256 250 326 250H698Q768 250 768 320V600Q768 674 698 674H458L318 782V674Q256 674 256 610Z" fill="#8ae0af"/>
-<circle cx="386" cy="464" r="40" fill="#17382e"/><circle cx="512" cy="464" r="40" fill="#17382e"/><circle cx="638" cy="464" r="40" fill="#17382e"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<title>Talk Desktop RS — independent client</title>
+<defs><linearGradient id="b" x2="0.8" y2="1"><stop stop-color="#1678da"/><stop offset="1" stop-color="#1744a0"/></linearGradient></defs>
+<rect x="64" y="64" width="896" height="896" rx="208" fill="url(#b)"/>
+<path d="M205 303a72 72 0 0 1 72-72h370a72 72 0 0 1 72 72v223a72 72 0 0 1-72 72H391L260 701V598a72 72 0 0 1-55-70Z" fill="#fff"/>
+<path d="M390 394h212M390 466h151" stroke="#2570cd" stroke-width="36" stroke-linecap="round"/>
+<rect x="598" y="588" width="247" height="190" rx="46" fill="#092f64" stroke="#e7f3ff" stroke-width="13"/>
+<path d="M641 641h39c27 0 36 16 36 31 0 13-6 22-17 27l23 34h-28l-18-29h-12v29h-23Zm23 20v25h16c9 0 13-5 13-13 0-7-4-12-13-12Zm73 48c13 8 24 11 34 11 9 0 13-4 13-9 0-6-6-8-19-12-20-6-28-15-28-30 0-18 15-31 38-31 12 0 24 3 35 9l-9 18c-10-5-18-7-26-7-8 0-13 3-13 9 0 5 6 8 17 11 21 6 31 15 31 31 0 19-15 32-39 32-15 0-30-4-43-12Z" fill="#fff"/>
 </svg>

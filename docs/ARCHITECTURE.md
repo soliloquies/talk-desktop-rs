@@ -10,3 +10,6 @@ References:
 - https://v2.tauri.app/distribute/pipelines/github/
 
 Future: capability negotiation, incremental sync, SQLite, native notifications, WebRTC proof of concept on both operating systems, signed updater. Test actual devices before release promotion.
+
+## v0.2
+Room v4 and chat/reaction v1 commands are restricted to enumerated actions. Capability discovery informs UI where available. Images are limited to 2 MiB, authenticated, raster-only and never loaded from arbitrary remote URLs. Each upload is limited to 20 MiB and given a unique DAV folder; no overwrites or automatic deletion of uploaded files. Browser file/call handoff uses only configured server origin. Notifications reveal only a generic unread count and are opt-in. Frontend keeps account-specific unread baselines/drafts and a bounded image cache in memory; no persistent message cache.

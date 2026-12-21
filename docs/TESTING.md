@@ -1,0 +1,11 @@
+# v0.2 device acceptance
+- Upgrade over v0.1 without uninstalling: account list and credentials retained.
+- Maximize and reduce the window (100%, 125%, 150% Windows scaling); account rail/top header/composer fixed, only conversation and message panes scroll.
+- Toggle light/dark/system. Switch accounts while requests are running; no cross-account messages or avatars.
+- Star and unstar, filter unread, mark unread, create direct/group conversation, invite server user ID, view members.
+- Reply, edit, delete and react to a test message; verify on official web/desktop client.
+- Test federated and ordinary rooms; server feature differences may return errors.
+- Confirm file placeholders resolved; open file and preview supported images. Upload small text and image; verify recipient and server Files path. Verify 20 MiB limit and error behavior.
+- Enable notifications, receive a new unread message on another account; no content is displayed. Disable and verify no new alerts.
+- Browser call handoff remains, no native HPB call claim. Native audio/video and screenshare are planned.
+- Verify Windows EXE installer icon and installed icon; original blue RS identity, not the official trademark.

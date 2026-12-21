@@ -1,0 +1,10 @@
+"use strict";
+(function(root){
+ const text=m=>{if(!m)return "";let s=String(m.message??"");for(const [key,val] of Object.entries(m.messageParameters||{})){if(val&&typeof val==="object"){s=s.split("{"+key+"}").join(String(val.name||val.id||key));}}return s;};
+ const files=m=>Object.values(m?.messageParameters||{}).filter(v=>v&&typeof v==="object"&&v.type==="file"&&/^\d+$/.test(String(v.id))).map(v=>({id:Number(v.id),name:String(v.name||"File"),mime:String(v.mimetype||v.mimeType||"")}));
+ const preview=m=>{const f=files(m);return f.length?"📎 "+f.map(x=>x.name).join(", "):text(m).replace(/\s+/g," ");};
+ const isSystem=m=>m?.messageType==="system"||m?.isSystemMessage===true;
+ const own=(m,a)=>m?.actorType==="users"&&String(m.actorId)===String(a?.username);
+ const visible=(rooms,filter,query)=>rooms.filter(r=>(filter!=="unread"||Number(r.unreadMessages)>0)&&(filter!=="favorite"||r.isFavorite)&&String(r.displayName||r.name||"").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(!!b.isFavorite)-Number(!!a.isFavorite)||Number(b.lastActivity||0)-Number(a.lastActivity||0));
+ const api={text,files,preview,isSystem,own,visible};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
+})(typeof window!=="undefined"?window:globalThis);
