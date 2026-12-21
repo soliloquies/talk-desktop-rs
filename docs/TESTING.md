@@ -18,3 +18,10 @@
 - Enable notifications, receive a new unread message on another account; no content is displayed. Disable and verify no new alerts.
 - Browser call handoff remains, no native HPB call claim. Native audio/video and screenshare are planned.
 - Verify Windows EXE installer icon and installed icon; original blue RS identity, not the official trademark.
+
+## v1.1 desktop acceptance
+- Enter sends, Shift+Enter inserts newline, IME Enter confirms composition; click Send and keyboard share logic; picker inserts emoji at caret.
+- Image thumbnail opens another OS window; resize, wheel, +/-/Fit, drag to pan, Escape closes. Initial fetch preview only. Remove account closes its viewers and invalidates their IPC bindings.
+- Close main window with tray enabled; restore via icon or menu; Quit truly exits. Disable tray mode and verify close behavior on both OSes.
+- Start a new call from another user on each connected account while main is hidden, check OS notification and call banner, dismiss without server-side rejection, verify repeat call after end. This is polling, not HPB ringing; no detection when process is quit. Join opens the exact room in system browser; browser account may require login.
+- Signed updater: configure test channel, publish a higher version, verify automatic discovery, confirmation and signature validation; corrupt a package and ensure install fails. Verify Windows and macOS update/restart. Unsigned preview must show disabled status.

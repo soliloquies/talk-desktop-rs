@@ -58,7 +58,23 @@ jobs:
       - name: Test Rust protocol helpers
         run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
       - name: Compile and bundle
-        run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+        shell: bash
+        env:
+          TALK_UPDATE_PUBKEY: ${{ vars.TALK_UPDATE_PUBKEY }}
+          TALK_UPDATE_BASE_URL: ${{ vars.TALK_UPDATE_BASE_URL }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$TALK_UPDATE_PUBKEY" || -n "$TALK_UPDATE_BASE_URL" || -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            test -n "$TALK_UPDATE_PUBKEY" && test -n "$TALK_UPDATE_BASE_URL" && test -n "$TAURI_SIGNING_PRIVATE_KEY"
+            python -c 'import os,json; from urllib.parse import urlparse; u=urlparse(os.environ["TALK_UPDATE_BASE_URL"]); assert u.scheme=="https" and u.hostname and not u.username and not u.query and not u.fragment; json.dump({"bundle":{"createUpdaterArtifacts":True},"plugins":{"updater":{"pubkey":os.environ["TALK_UPDATE_PUBKEY"]}}},open("src-tauri/updater-ci.json","w"))'
+            bundles="${{ matrix.bundles }}"; if [[ "${{ matrix.label }}" == macos-arm64 ]]; then bundles="$bundles,app"; fi
+            npm run tauri -- build --target ${{ matrix.target }} --bundles "$bundles" --config src-tauri/updater-ci.json
+          else
+            unset TALK_UPDATE_PUBKEY TALK_UPDATE_BASE_URL TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+            npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: TalkDesktopRS-${{ matrix.label }}
@@ -67,6 +83,8 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.sig
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.app.tar.gz
 
   publish:
     needs: build
@@ -82,6 +100,7 @@ jobs:
       - name: Publish versioned preview
         env:
           GH_TOKEN: ${{ github.token }}
+          TALK_UPDATE_BASE_URL: ${{ vars.TALK_UPDATE_BASE_URL }}
         shell: bash
         run: |
           set -euo pipefail
@@ -95,9 +114,12 @@ jobs:
             exit 0
           fi
           mkdir release
-          find binaries -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' \) -exec cp {} release/ \;
+          find binaries -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.sig' -o -name '*.app.tar.gz' \) -exec cp {} release/ \;
           test "$(find release -name '*.dmg' | wc -l)" -ge 1
           test "$(find release -name '*.exe' | wc -l)" -ge 1
           test "$(find release -name '*.msi' | wc -l)" -ge 1
-          (cd release && sha256sum *.dmg *.exe *.msi > SHA256SUMS.txt)
+          if [[ -n "$TALK_UPDATE_BASE_URL" ]]; then
+            python3 scripts/update_manifest.py "$version" "$TALK_UPDATE_BASE_URL" release
+          fi
+          (cd release && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -printf '%f\n' | sort | xargs -d '\n' sha256sum > SHA256SUMS.txt)
           gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --notes-file CHANGELOG.md

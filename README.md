@@ -2,7 +2,7 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v1.0.0 developer preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v1.1.0 developer preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Login Flow v2 and app-password alternative; OS credential vault. Retains v0.1 account identity.
@@ -30,3 +30,6 @@ See docs/TESTING.md for device tests. CI builds both platforms and publishes a v
 
 ## Identity
 Talk Desktop RS is independent and unofficial. The blue RS icon is original and intentionally distinguished from Nextcloud's official trademark artwork; no affiliation implied. See https://nextcloud.com/trademarks/ and https://github.com/nextcloud/talk-desktop/blob/main/REUSE.toml. Nextcloud APIs used for interoperability. Source remains private; license selection pending.
+
+## Desktop interaction (v1.1)
+Native image windows, emoji composer and IME-safe Enter, close-to-tray, and Rust background polling for new active calls. Join opens the exact conversation in the browser. Signed updates require deployment setup: [UPDATER.md](docs/UPDATER.md).

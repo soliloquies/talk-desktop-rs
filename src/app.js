@@ -88,51 +88,16 @@ async function refreshRooms(){
 function markActiveRoom(){const r=room();if(r){$("roomTitle").textContent=roomName(r);$("threadStatus").textContent=(r.hasCall?"Call in progress · ":"")+(r.type===1?"Direct message":"Conversation");$("star").textContent=r.isFavorite?"★":"☆";avatar($("headerAvatar"),selected,token,roomName(r));$("infoName").textContent=roomName(r);$("infoDescription").textContent=r.description||"";$("roomNotify").value=String(r.notificationLevel??0);$("notifySetting").hidden=!enabled("notification-levels");}}
 function saveDraft(){if(selected&&token&&!context)drafts.set(roomKey(selected,token),$("message").value);}
 function clearContext(){context=null;$("composeContext").hidden=true;}
-function resetRoom(){closeViewer();generation++;token=null;allMessages=new Map();oldest=null;canOlder=true;signature="";clearContext();$("infoPanel").hidden=true;$("chatSearch").hidden=true;$("messageSearch").value="";notice("");$("composer").hidden=true;$("headerActions").hidden=true;$("headerAvatar").dataset.avatarKey="";$("headerAvatar").textContent="RS";$("roomTitle").textContent="Conversations";$("threadStatus").textContent="Select a conversation";$("messages").replaceChildren(make("div",selected?"Choose a conversation to begin.":"Add an account to get started.","empty"));$("jumpBottom").hidden=true;}
+function resetRoom(){hideEmoji();generation++;token=null;allMessages=new Map();oldest=null;canOlder=true;signature="";clearContext();$("infoPanel").hidden=true;$("chatSearch").hidden=true;$("messageSearch").value="";notice("");$("composer").hidden=true;$("headerActions").hidden=true;$("headerAvatar").dataset.avatarKey="";$("headerAvatar").textContent="RS";$("roomTitle").textContent="Conversations";$("threadStatus").textContent="Select a conversation";$("messages").replaceChildren(make("div",selected?"Choose a conversation to begin.":"Add an account to get started.","empty"));$("jumpBottom").hidden=true;}
 function selectAccount(id){if(selected===id)return;saveDraft();selected=id;resetRoom();renderRail();renderRooms();loadCaps(id);refreshRooms();}
-function selectRoom(t){if(token===t)return;saveDraft();resetRoom();token=t;markActiveRoom();$("composer").hidden=false;$("headerActions").hidden=false;$("message").value=drafts.get(roomKey(selected,t))||"";$("messages").replaceChildren(make("p","Loading messages…","empty"));renderRooms();refreshMessages({force:true});$("message").focus();}
+function selectRoom(t){if(token===t)return;saveDraft();resetRoom();token=t;markActiveRoom();$("composer").hidden=false;$("headerActions").hidden=false;$("message").value=drafts.get(roomKey(selected,t))||"";$("message").dataset.multiline=$("message").value.includes("\n")?"true":"false";$("messages").replaceChildren(make("p","Loading messages…","empty"));renderRooms();refreshMessages({force:true});$("message").focus();}
 function contextMessage(m,mode){
  context={mode,id:Number(m.id),message:M.text(m)};$("composeContext").hidden=false;$("contextText").textContent=(mode==="edit"?"Editing: ":"Reply to "+(m.actorDisplayName||"message")+": ")+M.text(m);
  if(mode==="edit"){$("message").value=M.text(m);}$("message").focus();
 }
 const previewCallbacks=new WeakMap();
-let viewer=null;
-function closeViewer(){
- if(!viewer)return;viewer=null;$("viewerImage").removeAttribute("src");$("viewerImage").alt="";$("viewerCanvas").dataset.zoom="0";
- if($("imageViewer").open)$("imageViewer").close();
-}
-$("imageViewer").addEventListener("close",()=>{if(!$("imageViewer").open){viewer=null;$("viewerImage").removeAttribute("src");}});
-$("viewerClose").onclick=closeViewer;
 function previewImage(a,file){return imageRequest("f:"+a+":"+file.id,{id:a,kind:"preview",token:null,fileId:file.id});}
-function updateViewer(){
- if(!viewer)return;
- $("viewerCanvas").dataset.zoom=String(viewer.zoom);
- $("zoomOut").disabled=viewer.zoom===0;$("zoomIn").disabled=viewer.zoom===3;
- $("original").disabled=viewer.loading||viewer.original;
- $("original").textContent=viewer.original?"Original loaded":viewer.loading?"Loading…":"Load original";
-}
-function showViewer(a,file){
- closeViewer();const v=viewer={a,file,zoom:0,original:false,loading:false};
- $("viewerTitle").textContent=file.name;$("viewerImage").alt=file.name;$("viewerStatus").textContent="Loading thumbnail…";
- $("viewerCanvas").scrollTop=0;$("viewerCanvas").scrollLeft=0;$("imageViewer").showModal();updateViewer();
- previewImage(a,file).then(data=>{if(viewer!==v||v.original||v.loading)return;
- if(data){$("viewerImage").src=data;$("viewerStatus").textContent="Thumbnail · zoom to load full resolution";}
- else $("viewerStatus").textContent="Thumbnail unavailable · load original or open in Nextcloud";});
-}
-async function loadOriginal(){
- const v=viewer;if(!v||v.original||v.loading)return;
- v.loading=true;updateViewer();$("viewerStatus").textContent="Downloading original image…";
- try{const data=await invoke("original_image",{id:v.a,fileId:v.file.id});if(viewer!==v)return;
- if(!data)throw Error("Original unavailable");$("viewerImage").src=data;v.original=true;$("viewerStatus").textContent="Original image · full resolution";}
- catch(e){if(viewer===v)$("viewerStatus").textContent=fail(e)+" — use Open in Nextcloud if needed.";}
- finally{if(viewer===v){v.loading=false;updateViewer();}}
-}
-function zoomViewer(delta){if(!viewer)return;viewer.zoom=Math.max(0,Math.min(3,viewer.zoom+delta));updateViewer();if(viewer.zoom>0)loadOriginal();}
-$("zoomIn").onclick=()=>zoomViewer(1);$("zoomOut").onclick=()=>zoomViewer(-1);$("zoomFit").onclick=()=>{if(viewer){viewer.zoom=0;updateViewer();}};
-$("original").onclick=loadOriginal;
-$("viewerFile").onclick=()=>{if(viewer)invoke("open_file",{id:viewer.a,fileId:viewer.file.id}).catch(e=>$("viewerStatus").textContent=fail(e));};
-$("viewerCanvas").addEventListener("wheel",e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();zoomViewer(e.deltaY<0?1:-1);}},{passive:false});
-$("imageViewer").addEventListener("keydown",e=>{if(e.key==="+"||e.key==="="){e.preventDefault();zoomViewer(1);}if(e.key==="-"){e.preventDefault();zoomViewer(-1);}});
+function showViewer(a,file){invoke("open_image_window",{id:a,fileId:file.id,name:file.name}).catch(e=>notice(fail(e)));}
 function renderAttachment(file,a){
  const card=make("div",null,"attachmentCard");card.append(make("div","Attachment","fileLabel"));
  const image=/^image\//.test(file.mime)||/\.(png|jpe?g|webp|gif|heic|heif|avif)$/i.test(file.name);
@@ -224,13 +189,33 @@ $("newRoom").onclick=()=>{$("roomInput").value="";$("roomError").textContent="";
 $("closeRoom").onclick=()=>$("roomDialog").close();
 $("roomKind").onchange=()=>{$("roomInputLabel").firstChild.textContent=$("roomKind").value==="1"?"Nextcloud user ID":"Group name"};
 $("roomForm").onsubmit=async e=>{e.preventDefault();const id=selected,kind=Number($("roomKind").value),v=$("roomInput").value;e.submitter.disabled=true;try{const r=await invoke("create_room",{id,kind,name:kind===2?v:"",invite:kind===1?v:""});$("roomDialog").close();await refreshRooms();if(selected===id&&r?.token)selectRoom(r.token);}catch(e){$("roomError").textContent=fail(e)}finally{e.submitter.disabled=false}};
-$("composer").onsubmit=async e=>{
- e.preventDefault();const c=nowRoom(),message=$("message").value,ctx=context;if(!message.trim()||!token)return;e.submitter.disabled=true;
- try{let result;if(ctx?.mode==="edit")result=await invoke("chat_action",{id:c.id,token:c.token,messageId:ctx.id,action:"edit",value:message});else result=await invoke("send_message",{id:c.id,token:c.token,message,replyTo:ctx?.mode==="reply"?ctx.id:null});if(current(c)){$("message").value="";drafts.delete(roomKey(c.id,c.token));clearContext();if(result?.id)allMessages.set(Number(result.id),result);renderMessages({force:true});await refreshMessages({force:true});notice("");}}
- catch(e){if(current(c))notice(fail(e));}finally{e.submitter.disabled=false;}
-};
-$("message").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("composer").requestSubmit();}});
-$("message").addEventListener("input",()=>saveDraft());
+let sending=false,composing=false;
+const messageInput=$("message"),sendButton=$("sendButton");
+async function sendCurrent(){
+ const c=nowRoom(),message=messageInput.value,ctx=context;if(sending||!message.trim()||!token||!selected)return;
+ sending=true;sendButton.disabled=true;hideEmoji();
+ try{
+  let result;if(ctx?.mode==="edit")result=await invoke("chat_action",{id:c.id,token:c.token,messageId:ctx.id,action:"edit",value:message});else result=await invoke("send_message",{id:c.id,token:c.token,message,replyTo:ctx?.mode==="reply"?ctx.id:null});
+  if(current(c)){if(messageInput.value===message){messageInput.value="";messageInput.dataset.multiline="false";drafts.delete(roomKey(c.id,c.token));}clearContext();saveDraft();if(result?.id)allMessages.set(Number(result.id),result);renderMessages({force:true});await refreshMessages({force:true});notice("");messageInput.focus();}
+ }catch(e){if(current(c))notice(fail(e));}
+ finally{sending=false;sendButton.disabled=false;}
+}
+$("composer").onsubmit=e=>{e.preventDefault();sendCurrent();};
+messageInput.addEventListener("compositionstart",()=>composing=true);
+messageInput.addEventListener("compositionend",()=>composing=false);
+messageInput.addEventListener("keydown",e=>{
+ if(e.key!=="Enter"||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||e.isComposing||composing||e.keyCode===229)return;
+ e.preventDefault();if(!e.repeat)sendCurrent();
+});
+messageInput.addEventListener("input",()=>{saveDraft();messageInput.dataset.multiline=messageInput.value.includes("\n")?"true":"false";});
+function hideEmoji(){$("emojiPanel").hidden=true;$("emojiToggle").setAttribute("aria-expanded","false");}
+function renderEmoji(){
+ const q=$("emojiSearch").value.trim().toLowerCase();$("emojiGrid").replaceChildren(...window.TalkEmoji.filter(e=>!q||e[1].includes(q)||e[0]===q).map(([symbol,name])=>{
+ const b=button(symbol,()=>{const start=messageInput.selectionStart,end=messageInput.selectionEnd;messageInput.setRangeText(symbol,start,end,"end");messageInput.dispatchEvent(new Event("input"));messageInput.focus();hideEmoji();},"emojiChoice",name);b.setAttribute("aria-label",name);return b;}));
+}
+$("emojiSearch").oninput=renderEmoji;$("emojiToggle").onclick=()=>{if(!$("emojiPanel").hidden){hideEmoji();return;}$("emojiPanel").hidden=false;$("emojiToggle").setAttribute("aria-expanded","true");$("emojiSearch").value="";renderEmoji();$("emojiSearch").focus();};
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("emojiPanel").hidden){hideEmoji();messageInput.focus();}});
+document.addEventListener("pointerdown",e=>{if(!e.target.closest("#emojiPanel,#emojiToggle"))hideEmoji();});
 function readBase64(file){return new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=()=>res(String(r.result).split(",")[1]);r.readAsDataURL(file)})}
 $("attachment").onchange=async e=>{const file=e.target.files?.[0],c=nowRoom();e.target.value="";if(!file||!token)return;if(file.size>20*1024*1024){notice("File limit is 20 MiB in this preview.");return;}if(!confirm("Share "+file.name+" with this conversation?"))return;
  notice("Uploading "+file.name+"…");try{const data=await readBase64(file);if(!current(c))return;await invoke("upload_file",{id:c.id,token:c.token,name:file.name,data});if(current(c)){notice("Attachment shared.");refreshMessages({force:true});}}
@@ -262,4 +247,25 @@ $("closeManage").onclick=()=>$("manageDialog").close();$("manageAdd").onclick=()
 $("notifications").checked=setting("notifications","off")==="on";$("notifications").onchange=()=>storeSetting("notifications",$("notifications").checked?"on":"off");
 $("theme").value=setting("theme","system");$("theme").onchange=()=>{storeSetting("theme",$("theme").value);applyTheme();};
 $("manage").onclick=()=>{$("accountList").replaceChildren(...accounts.map(a=>{const row=make("div",null,"accountRow"),desc=make("div");desc.append(make("strong",a.username),make("p",a.server));row.append(desc,button("Remove",async()=>{if(!confirm("Remove "+a.username+" from this device?"))return;try{await invoke("remove_account",{id:a.id});roomsByAccount.delete(a.id);unreadBaselines.delete(a.id);caps.delete(a.id);for(const k of drafts.keys())if(k.startsWith(a.id+"|"))drafts.delete(k);for(const k of avatarCache.keys())if(k.startsWith("a:"+a.id+"|")||k.startsWith("f:"+a.id+":"))avatarCache.delete(k);await reloadAccounts();$("manageDialog").close();}catch(e){notice(fail(e))}}));return row;}));$("manageDialog").showModal();};
+async function refreshDesktop(){
+ try{const state=await invoke("desktop_state");if(!state||!Array.isArray(state.calls))return;
+ $("callAlerts").hidden=state.calls.length===0;$("callAlerts").replaceChildren(...state.calls.map(c=>{const row=make("div",null,"callAlert");row.append(make("span","☎ "+c.name+" · "+c.user+" — Call active"),button("Join",async()=>{try{await invoke("join_detected_call",{id:c.id,token:c.token});}catch(e){notice(fail(e));}},"primary"),button("Dismiss",()=>invoke("dismiss_call",{id:c.id,token:c.token}).then(refreshDesktop).catch(e=>notice(fail(e)))));return row;}));
+ $("backgroundCalls").checked=state.callsEnabled;$("closeToTray").checked=state.trayEnabled;
+ }catch{}
+}
+$("backgroundCalls").onchange=()=>invoke("desktop_settings",{callsEnabled:$("backgroundCalls").checked,trayEnabled:$("closeToTray").checked}).catch(e=>notice(fail(e)));
+$("closeToTray").onchange=$("backgroundCalls").onchange;
+let availableUpdate=null;
+async function checkUpdate(manual=false){
+ if(manual)$("updateStatus").textContent="Checking…";
+ try{const result=await invoke("check_update");if(!result?.status)return;$("updateStatus").textContent=result.message;
+ availableUpdate=result.status==="available"?result.version:null;
+ $("updateBanner").hidden=!availableUpdate;$("updateSummary").textContent=availableUpdate?"Update "+availableUpdate+" is available":"";
+ }catch(e){if(manual)$("updateStatus").textContent=fail(e);}
+}
+$("checkUpdate").onclick=()=>checkUpdate(true);$("openReleases").onclick=()=>invoke("open_releases").catch(e=>notice(fail(e)));
+$("dismissUpdate").onclick=()=>$("updateBanner").hidden=true;
+$("installUpdate").onclick=async()=>{if(!availableUpdate||!confirm("Install the verified update now? Talk will restart. Finish your calls first."))return;
+ $("installUpdate").disabled=true;try{await invoke("install_update",{version:availableUpdate});}catch(e){notice(fail(e));}finally{$("installUpdate").disabled=false;}};
+setInterval(refreshDesktop,3000);refreshDesktop();setTimeout(()=>checkUpdate(),1500);setInterval(()=>checkUpdate(),6*60*60*1000);
 setInterval(refreshRooms,20000);setInterval(()=>refreshMessages(),6000);reloadAccounts().catch(e=>notice(fail(e)));

@@ -1,0 +1,1 @@
+{"identifier":"image-viewer","description":"Local image windows only","windows":["image-*"],"permissions":["core:default"]}

@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::HashMap, fs, path::PathBuf, sync::Mutex, time::{Duration, Instant}};
 use tauri::{Manager, State};
+mod desktop;
+mod viewer;
+mod updater;
 use uuid::Uuid;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tauri_plugin_notification::NotificationExt;
@@ -18,6 +21,9 @@ struct Core { http: Client, accounts: Mutex<Vec<Account>>, pending: Mutex<HashMa
 
 fn main_only(window:&tauri::WebviewWindow)->Res<()> {
     if window.label()!="main" {return Err("Command not available in web workspace".into());}
+    local_only(window)
+}
+fn local_only(window:&tauri::WebviewWindow)->Res<()> {
     let url=window.url().map_err(|_|"Window unavailable")?;
     if (url.scheme()=="tauri" && url.host_str()==Some("localhost")) ||
        (url.scheme()=="http" && url.host_str()==Some("tauri.localhost")) {
@@ -128,6 +134,8 @@ fn cancel_login(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<
 fn remove_account(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<()>{
     main_only(&window)?;
     if let Some(w)=window.app_handle().get_webview_window(&format!("talk-{id}")) {w.close().map_err(|_|"Close the Talk workspace first")?;}
+    viewer::close_account_viewers(window.app_handle(),&id);
+    desktop::forget_account(window.app_handle(),&id);
     let mut a=core.accounts.lock().map_err(|_|"State unavailable")?;
     let mut next=a.clone();next.retain(|x|x.id!=id);
     match key(&id)?.delete_credential(){Ok(())|Err(keyring::Error::NoEntry)=>{},Err(_)=>return Err("Could not delete stored credentials".into())}
@@ -312,8 +320,11 @@ fn dav_search_url(a:&Account,xml:&str,id:u64)->Res<Url>{
 #[tauri::command]
 async fn original_image(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,file_id:u64)->Res<String>{
     main_only(&window)?;
+    fetch_original(&core,&id,file_id).await
+}
+async fn fetch_original(core:&Core,id:&str,file_id:u64)->Res<String>{
     if file_id==0{return Err("Invalid file ID".into());}
-    let (a,pwd)=credentials(&core,&id)?;
+    let (a,pwd)=credentials(core,id)?;
     let dav=endpoint(&a,"remote.php/dav/")?;
     let scope=dav_url(&a,&[])?;
     let scope=scope.path().strip_prefix(dav.path()).ok_or("Invalid WebDAV scope")?;
@@ -366,7 +377,7 @@ fn notify_unread(window:tauri::WebviewWindow,app:tauri::AppHandle,count:u32)->Re
 }
 
 fn main(){
-    tauri::Builder::default().plugin(tauri_plugin_notification::init()).setup(|app|{
+    tauri::Builder::default().plugin(tauri_plugin_notification::init()).plugin(tauri_plugin_updater::Builder::new().build()).on_window_event(desktop::window_event).setup(|app|{
       let directory=app.path().app_data_dir()?;
       let accounts=match fs::read(directory.join("accounts.json")){
         Ok(bytes)=>serde_json::from_slice(&bytes)?,
@@ -374,9 +385,10 @@ fn main(){
         Err(e)=>return Err(Box::new(e)),
       };
       let http=Client::builder().redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(30)).user_agent("TalkDesktopRS/1.0.0").build()?;
-      app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory});Ok(())
-    }).invoke_handler(tauri::generate_handler![accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,upload_file,notify_unread,server_capabilities,open_workspace,original_image])
+        .timeout(Duration::from_secs(30)).user_agent("TalkDesktopRS/1.1.0").build()?;
+      app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory:directory.clone()});
+      viewer::init(app.handle());desktop::init(app.handle(),&directory)?;updater::init(app.handle());Ok(())
+    }).invoke_handler(tauri::generate_handler![accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,upload_file,notify_unread,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
       .run(tauri::generate_context!()).expect("Unable to start Talk Desktop RS");
 }
 #[cfg(test)]

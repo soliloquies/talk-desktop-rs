@@ -7,7 +7,7 @@ const assert=require('node:assert/strict');
  await page.addInitScript(()=>{
    const messages=Array.from({length:50},(_,i)=>({id:i+1,actorType:'users',actorId:i%2?'demo':'alice',actorDisplayName:i%2?'Demo':'Alice',message:i===49?'{file}':'Message '+i,timestamp:1766000000+i*120,messageParameters:i===49?{file:{type:'file',id:'123',name:'example.jpg'}}:{}}));
    const rooms=Array.from({length:25},(_,i)=>({token:'room'+i,displayName:'Test conversation '+i,lastActivity:1766000000-i*100,unreadMessages:i%3,isFavorite:i===0,lastMessage:messages[49]}));
-   window.__calls=[];const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1kAAAAASUVORK5CYII=';window.__TAURI__={core:{invoke:async(cmd,args)=>{window.__calls.push({cmd,args}); if(cmd==='accounts')return [{id:'a',username:'demo',server:'https://example.invalid:8443/'},{id:'b',username:'second',server:'https://example.invalid:8443/'}];if(cmd==='list_rooms')return rooms;if(cmd==='get_messages')return messages;if(cmd==='server_capabilities')return {capabilities:{spreed:{features:['reactions','edit-messages','delete-messages']}}};if(cmd==='image_data')return png;if(cmd==='original_image')return png;if(cmd==='participants')return [{displayName:'Demo'},{displayName:'Alice'}];return {};}}};
+   window.__calls=[];const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1kAAAAASUVORK5CYII=';window.__TAURI__={core:{invoke:async(cmd,args)=>{window.__calls.push({cmd,args}); if(cmd==='accounts')return [{id:'a',username:'demo',server:'https://example.invalid:8443/'},{id:'b',username:'second',server:'https://example.invalid:8443/'}];if(cmd==='list_rooms')return rooms;if(cmd==='get_messages')return messages;if(cmd==='server_capabilities')return {capabilities:{spreed:{features:['reactions','edit-messages','delete-messages']}}};if(cmd==='image_data')return png;if(cmd==='original_image')return png;if(cmd==='send_message')return {};if(cmd==='desktop_state')return {callsEnabled:true,trayEnabled:true,calls:[]};if(cmd==='check_update')return {status:'unconfigured',message:'Signed update not configured'};if(cmd==='participants')return [{displayName:'Demo'},{displayName:'Alice'}];return {};}}};
  });
  await page.goto(require('node:url').pathToFileURL(require('node:path').resolve('src/index.html')).href);
  await page.getByRole('button',{name:/Test conversation 0/}).first().click();
@@ -27,15 +27,30 @@ const assert=require('node:assert/strict');
  }
  await page.locator('#jumpBottom').evaluate(e=>{document.querySelector('#messages').scrollTop=document.querySelector('#messages').scrollHeight});
  await page.getByRole('button',{name:'View example.jpg'}).click();
- await page.getByText('Thumbnail · zoom to load full resolution').waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.__calls.find(x=>x.cmd==='open_image_window').args),{id:'a',fileId:123,name:'example.jpg'});
  assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.cmd==='original_image').length),0);
- await page.getByRole('button',{name:'Zoom in'}).click();
- await page.getByText('Original image · full resolution').waitFor();
- await page.getByRole('button',{name:'Zoom in'}).click();
- assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.cmd==='original_image').length),1);
- assert.deepEqual(await page.evaluate(()=>window.__calls.find(x=>x.cmd==='original_image').args),{id:'a',fileId:123});
- await page.getByRole('button',{name:'Close image'}).click();
- assert.equal(await page.locator('#viewerImage').getAttribute('src'),null);
+ // Real keyboard path: Enter, Shift+Enter and IME confirmation plus composer emoji.
+ const input=page.locator('#message');await input.fill('first');await input.press('Shift+Enter');await input.type('second');
+ assert.equal(await input.inputValue(),'first\nsecond');
+ await input.press('Enter');await page.waitForFunction(()=>window.__calls.filter(x=>x.cmd==='send_message').length===1);
+ assert.equal(await page.evaluate(()=>window.__calls.find(x=>x.cmd==='send_message').args.message),'first\nsecond');
+ await input.fill('中文');await input.evaluate(e=>{e.dispatchEvent(new CompositionEvent('compositionstart'));e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,isComposing:true}));e.dispatchEvent(new CompositionEvent('compositionend'));});
+ assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.cmd==='send_message').length),1);
+ await page.getByRole('button',{name:'Insert emoji'}).click();await page.getByRole('button',{name:'thumbs up 赞'}).click();
+ assert.ok((await input.inputValue()).includes('👍'));await page.locator('#sendButton').click();
+ await page.waitForFunction(()=>window.__calls.filter(x=>x.cmd==='send_message').length===2);
+ // Standalone viewer page: no original until zoom; one fetch, wheel and buttons.
+ const viewer=await browser.newPage({viewport:{width:900,height:640}});viewer.on('pageerror',e=>errors.push(String(e)));
+ await viewer.addInitScript(()=>{window.__calls=[];const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1kAAAAASUVORK5CYII=';window.__TAURI__={core:{invoke:async(cmd,args)=>{window.__calls.push({cmd,args});if(cmd==='viewer_info')return {name:'example.jpg'};if(cmd==='viewer_image')return png;return {};}}};});
+ await viewer.goto(require('node:url').pathToFileURL(require('node:path').resolve('src/viewer.html')).href);
+ await viewer.getByText('Thumbnail · zoom in for original').waitFor();
+ assert.equal(await viewer.evaluate(()=>window.__calls.filter(x=>x.cmd==='viewer_image'&&x.args.original).length),0);
+ await viewer.getByRole('button',{name:'Zoom in'}).click();
+ await viewer.getByText('Original image · full resolution').waitFor();
+ await viewer.getByRole('button',{name:'Zoom in'}).click();
+ await viewer.locator('#canvas').hover();await viewer.mouse.wheel(0,-100);
+ assert.equal(await viewer.evaluate(()=>window.__calls.filter(x=>x.cmd==='viewer_image'&&x.args.original).length),1);
+ await viewer.getByRole('button',{name:'Close image'}).click();assert.equal(await viewer.evaluate(()=>window.__calls.filter(x=>x.cmd==='viewer_close').length),1);await viewer.close();
  page.on('dialog',dialog=>dialog.accept());
  await page.locator('#fullTalk').click();
  await page.getByRole('button',{name:/second ·/}).click();

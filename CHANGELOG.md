@@ -1,3 +1,11 @@
+## v1.1.0 — desktop interaction preview
+- Fixed keyboard send path (including null submitter), Shift+Enter newline, IME safety and composer Unicode emoji picker.
+- Native independent image window, wheel and button zoom, drag pan, fit, keyboard shortcuts, account-bound IPC and original on demand.
+- Refined compact conversation layout, neutral teal design, hover actions no longer reserve rows.
+- Native tray, close-to-tray toggle, per-account background active call polling with deduplication and mute settings; notifications and join/dismiss banner. Join uses the system browser. No HPB push guarantee.
+- Added opt-in signed update pipeline and HTTPS feed, automatic check and user-confirmed install; requires a pinned public key, CI signing secrets and a reachable mirror (private repo). Unsigned builds do not install updates automatically.
+- Real device validation required; preview only.
+
 ## v1.0.0 — compatibility developer preview
 
 - Existing Rust messaging and multi-account accounts/credentials retained on upgrade.
