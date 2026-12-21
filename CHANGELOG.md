@@ -1,3 +1,10 @@
+## v1.3.1 — desktop interaction corrective preview
+- Rust native background unread polling, independent of call detection and hidden WebView timers; red taskbar overlay (Windows), Dock badge (macOS), red tray icon marker and unread tooltip, notification and attention requests with mute/mention/focus/dedup rules.
+- Native notification preferences enabled by default for missing legacy field; test notification button. OS policies can suppress native popups/attention.
+- Immediate pending send bubble; confirm only with server message ID, release send control before history sync, preserve unconfirmed text for manual recovery. No automatic duplicate send. Actual network speed remains unmeasured.
+- Pin known baseline installer digest from GitHub release metadata; normalize release asset filenames before checksums, manifests and launcher creation.
+- Windows UI/device acceptance checklist: docs/TEST-V1.3.1.md. Typing signaling and threads still outstanding; continue roadmap stage by stage.
+
 ## v1.3.0 — integrated conversation preview
 - Bundled UI and bounded Rust OCS history search, mentions, poll creation/voting/results/closure and shared-items overview.
 - Public conversation creation, public/private access, description, read-only and lobby controls, member promotion/demotion/removal and leave.

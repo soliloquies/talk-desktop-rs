@@ -401,13 +401,6 @@ async fn upload_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,t
     request(&core,&a,&pwd,Method::POST,"ocs/v2.php/apps/files_sharing/api/v1/shares",&[],Some(share)).await.map_err(|e|format!("File uploaded, but sharing failed ({e}). File is saved at {path}."))
 }
 #[tauri::command]
-fn notify_unread(window:tauri::WebviewWindow,app:tauri::AppHandle,count:u32)->Res<()>{
-    main_only(&window)?;
-    if count==0{return Ok(());}
-    app.notification().builder().title("Talk Desktop RS").body(format!("{count} new unread messages")).show().map_err(|_|"Desktop notifications unavailable".into())
-}
-
-#[tauri::command]
 fn app_version(window:tauri::WebviewWindow)->Res<&'static str>{
     main_only(&window)?;
     Ok(env!("CARGO_PKG_VERSION"))
@@ -443,7 +436,7 @@ fn main(){
       desktop::init(app.handle(),&directory);
       startup::record("setup-complete");
       Ok(())
-    }).invoke_handler(tauri::generate_handler![features::create_poll,features::poll_action,features::mention_candidates,features::shared_items,features::history_search,features::messages_since,features::member_action,features::call_readiness,startup::ui_ready,app_version,quit_talk,accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,download_file,audio_file,upload_file,notify_unread,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
+    }).invoke_handler(tauri::generate_handler![features::create_poll,features::poll_action,features::mention_candidates,features::shared_items,features::history_search,features::messages_since,features::member_action,features::call_readiness,startup::ui_ready,app_version,quit_talk,accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,download_file,audio_file,upload_file,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
        .run(tauri::generate_context!());
     if result.is_err(){
         startup::record("startup-failed");

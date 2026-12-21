@@ -121,6 +121,9 @@ jobs:
           fi
           mkdir release
           find binaries -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.sig' -o -name '*.app.tar.gz' \) -exec cp {} release/ \;
+          # GitHub release assets normalize spaces; use the same exact names for hashes,
+          # update manifests and launchers before publishing.
+          python3 -c 'from pathlib import Path; root=Path("release"); [(p.rename(p.with_name(p.name.replace(" ", ".")))) for p in root.iterdir() if " " in p.name]'
           test "$(find release -name '*.dmg' | wc -l)" -ge 1
           test "$(find release -name '*.exe' | wc -l)" -ge 1
           test "$(find release -name '*.msi' | wc -l)" -ge 1

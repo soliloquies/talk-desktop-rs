@@ -40,3 +40,10 @@
 
 .attachmentCard audio{max-width:100%;width:280px;display:block}
 @media(max-width:900px){.threadHead{gap:5px}.headerActions .iconButton{width:28px}#composer .composeRow .iconButton{width:28px}#message{width:0;min-width:68px}}
+/* Unread presence remains visible even after the taskbar flash stops. */
+.room.unseen .roomName{color:var(--primary);font-weight:750}
+.room.unseen .unread,.avatarAccount .badge{background:#d92d42;color:white}
+.room.unseen:not(.active){box-shadow:inset 3px 0 0 #d92d42}
+.pendingSend .bubble{opacity:.72}
+.pendingSend .messageTime{color:var(--muted)}
+.pendingSend button{font-size:11px;padding:3px 7px;margin:4px 0 0 5px}

@@ -5,7 +5,7 @@ const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.
 const button=(text,action,cls,title)=>{const b=make("button",text,cls);b.type="button";if(title)b.title=title;b.onclick=action;return b};
 const fail=e=>typeof e==='string'?e:String(e?.message||e), notice=s=>{$("notice").textContent=s||""};
 let accounts=[],selected=null,token=null,generation=0,loginId=null,loginRun=0,filter="all",roomBusy=false,context=null,signature="",oldest=null,canOlder=true;
-let allMessages=new Map(),busyByGeneration=new Set(),roomsByAccount=new Map(),errors=new Map(),caps=new Map(),drafts=new Map(),unreadBaselines=new Map();
+let allMessages=new Map(),busyByGeneration=new Set(),roomsByAccount=new Map(),errors=new Map(),caps=new Map(),drafts=new Map(),pendingSends=new Map();
 const currentAccount=()=>accounts.find(a=>a.id===selected),room=()=> (roomsByAccount.get(selected)||[]).find(r=>r.token===token),roomName=r=>r?.displayName||r?.name||"Conversation";
 const nowRoom=()=>({id:selected,token,g:generation});
 const current=c=>c.g===generation&&c.id===selected&&c.token===token;
@@ -75,10 +75,6 @@ async function refreshRooms(){
   await Promise.all(accounts.map(async a=>{
    try{
     const data=await invoke("list_rooms",{id:a.id});if(!accounts.some(x=>x.id===a.id)||!Array.isArray(data))return;
-    const baseline=unreadBaselines.get(a.id);let delta=0;
-    const next=new Map();for(const r of data){const count=Number(r.unreadMessages||0);next.set(r.token,count);if(baseline&&M.shouldNotify(r)&&!(a.id===selected&&r.token===token&&document.hasFocus()))delta+=Math.max(0,count-(baseline.get(r.token)||0));}
-    unreadBaselines.set(a.id,next);
-    if(delta&&setting("notifications","off")==="on")invoke("notify_unread",{count:delta}).catch(()=>{});
     roomsByAccount.set(a.id,data);errors.delete(a.id);
    }catch(e){errors.set(a.id,fail(e))}
   }));
@@ -88,9 +84,9 @@ async function refreshRooms(){
 function markActiveRoom(){window.TalkExtras?.refresh();const r=room();if(r){$("roomTitle").textContent=roomName(r);$("threadStatus").textContent=(r.hasCall?"Call in progress · ":"")+(r.type===1?"Direct message":"Conversation");$("star").textContent=r.isFavorite?"★":"☆";avatar($("headerAvatar"),selected,token,roomName(r));$("infoName").textContent=roomName(r);$("infoDescription").textContent=r.description||"";$("roomNotify").value=String(r.notificationLevel??0);$("notifySetting").hidden=!enabled("notification-levels");}}
 function saveDraft(){if(selected&&token&&!context)drafts.set(roomKey(selected,token),$("message").value);}
 function clearContext(){context=null;$("composeContext").hidden=true;}
-function resetRoom(){window.TalkExtras?.close();syncTicks=0;hideEmoji();generation++;token=null;allMessages=new Map();oldest=null;canOlder=true;signature="";clearContext();$("infoPanel").hidden=true;$("chatSearch").hidden=true;$("messageSearch").value="";notice("");$("composer").hidden=true;$("headerActions").hidden=true;$("headerAvatar").dataset.avatarKey="";$("headerAvatar").textContent="RS";$("roomTitle").textContent="Conversations";$("threadStatus").textContent="Select a conversation";$("messages").replaceChildren(make("div",selected?"Choose a conversation to begin.":"Add an account to get started.","empty"));$("jumpBottom").hidden=true;}
+function resetRoom(){window.TalkExtras?.close();reportReading(null,null,false);syncTicks=0;hideEmoji();generation++;token=null;allMessages=new Map();oldest=null;canOlder=true;signature="";clearContext();$("infoPanel").hidden=true;$("chatSearch").hidden=true;$("messageSearch").value="";notice("");$("composer").hidden=true;$("headerActions").hidden=true;$("headerAvatar").dataset.avatarKey="";$("headerAvatar").textContent="RS";$("roomTitle").textContent="Conversations";$("threadStatus").textContent="Select a conversation";$("messages").replaceChildren(make("div",selected?"Choose a conversation to begin.":"Add an account to get started.","empty"));$("jumpBottom").hidden=true;}
 function selectAccount(id){if(selected===id)return;saveDraft();selected=id;resetRoom();renderRail();renderRooms();loadCaps(id);refreshRooms();}
-function selectRoom(t){if(token===t)return;saveDraft();resetRoom();token=t;markActiveRoom();$("composer").hidden=false;$("headerActions").hidden=false;$("message").value=drafts.get(roomKey(selected,t))||"";$("message").dataset.multiline=$("message").value.includes("\n")?"true":"false";$("messages").replaceChildren(make("p","Loading messages…","empty"));renderRooms();refreshMessages({force:true});$("message").focus();}
+function selectRoom(t){if(token===t)return;saveDraft();resetRoom();token=t;markActiveRoom();$("composer").hidden=false;$("headerActions").hidden=false;$("message").value=drafts.get(roomKey(selected,t))||"";$("message").dataset.multiline=$("message").value.includes("\n")?"true":"false";$("messages").replaceChildren(make("p","Loading messages…","empty"));renderRooms();refreshMessages({force:true});renderPending();reportReading();$("message").focus();}
 function contextMessage(m,mode){
  context={mode,id:Number(m.id),message:M.text(m)};$("composeContext").hidden=false;$("contextText").textContent=(mode==="edit"?"Editing: ":"Reply to "+(m.actorDisplayName||"message")+": ")+M.text(m);
  if(mode==="edit"){$("message").value=M.text(m);}$("message").focus();
@@ -148,7 +144,7 @@ function renderMessages({force=false,prepend=false}={}){
  const nextSig=JSON.stringify([query,canOlder,list]);if(signature===nextSig&&!force)return;signature=nextSig;
  messageObserver?.disconnect();messageObserver=window.IntersectionObserver?new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){messageObserver.unobserve(entry.target);previewCallbacks.get(entry.target)?.();}}},{root:$("messages"),rootMargin:"120px"}):null;const nodes=[];if(canOlder&&allMessages.size)nodes.push(button("Load earlier messages",()=>refreshMessages({older:true}),"older"));
  let prev=null,day="";for(const m of list){const date=dateOf(m.timestamp).toDateString();if(date!==day){nodes.push(make("div",dateOf(m.timestamp).toLocaleDateString([],{year:"numeric",month:"short",day:"numeric"}),"dateDivider"));day=date;prev=null;}nodes.push(makeMessage(m,prev));prev=m;}
- if(!list.length)nodes.push(make("div",query?"No matches in loaded messages.":"No messages yet.","empty"));pane.replaceChildren(...nodes);
+ if(!list.length)nodes.push(make("div",query?"No matches in loaded messages.":"No messages yet.","empty"));pane.replaceChildren(...nodes);renderPending();
  if(prepend)pane.scrollTop=Math.max(0,oldTop+pane.scrollHeight-oldHeight);
  else if(wasBottom||force)pane.scrollTop=pane.scrollHeight;else pane.scrollTop=oldTop;
  $("jumpBottom").hidden=nearBottom();
@@ -162,13 +158,13 @@ async function refreshMessages({older=false,force=false}={}){
   const data=incremental?await invoke("messages_since",{id:c.id,token:c.token,after:last,markRead}):await invoke("get_messages",{id:c.id,token:c.token,before:older?oldest:null,markRead});if(!current(c))return;if(!Array.isArray(data))throw Error("Unexpected message response");
   if(older||!allMessages.size)canOlder=data.length>=50;
   // Reconcile newest page, including server-side deletes, while preserving loaded older history.
-  if(!incremental&&!older&&data.length){const min=Math.min(...data.map(x=>Number(x.id)));const ids=new Set(data.map(x=>Number(x.id)));for(const k of allMessages.keys())if(k>=min&&!ids.has(k))allMessages.delete(k);}
+  if(!incremental&&!older&&data.length){const min=Math.min(...data.map(x=>Number(x.id)));const max=Math.max(...data.map(x=>Number(x.id)));const ids=new Set(data.map(x=>Number(x.id)));for(const k of allMessages.keys())if(k>=min&&k<=max&&!ids.has(k))allMessages.delete(k);}
   for(const m of data)if(Number.isSafeInteger(Number(m.id))&&Number(m.id)>0)allMessages.set(Number(m.id),m);
   if(incremental&&data.length>=50)syncTicks=0;
   // Bound memory to 1000 messages per open conversation.
   if(allMessages.size>1000){const sorted=[...allMessages.keys()].sort((a,b)=>a-b);for(const k of sorted.slice(0,allMessages.size-1000))allMessages.delete(k);}
   if(allMessages.size)oldest=Math.min(...allMessages.keys());
-  renderMessages({force,prepend:older});
+  renderMessages({force,prepend:older});reportReading();
  }catch(e){if(current(c))notice(fail(e));}
  finally{busyByGeneration.delete(c.g);}
 }
@@ -188,22 +184,40 @@ $("details").onclick=()=>{$("infoPanel").hidden?showDetails():$("infoPanel").hid
 $("roomRename").onclick=()=>{const name=prompt("New conversation name",roomName(room()));if(name?.trim())changeRoom("rename",name);};$("roomUnread").onclick=()=>changeRoom("unread");$("roomNotify").onchange=()=>changeRoom("notify",$("roomNotify").value);$("star").onclick=()=>changeRoom(room()?.isFavorite?"unfavorite":"favorite");
 $("inviteForm").onsubmit=async e=>{e.preventDefault();const c=nowRoom();e.submitter.disabled=true;try{await invoke("add_participant",{id:c.id,token:c.token,username:$("inviteUser").value});if(current(c)){$("inviteUser").value="";showDetails();}}catch(e){notice(fail(e))}finally{e.submitter.disabled=false}};
 $("findChat").onclick=()=>{$("chatSearch").hidden=!$("chatSearch").hidden;if(!$("chatSearch").hidden)$("messageSearch").focus();};$("closeSearch").onclick=()=>{$("chatSearch").hidden=true;$("messageSearch").value="";renderMessages({force:true});};$("messageSearch").oninput=()=>renderMessages({force:true});
-$("messages").onscroll=()=>{$("jumpBottom").hidden=nearBottom()||!token;};$("jumpBottom").onclick=()=>{$("messages").scrollTop=$("messages").scrollHeight};
+$("messages").onscroll=()=>{$("jumpBottom").hidden=nearBottom()||!token;reportReading();};$("jumpBottom").onclick=()=>{$("messages").scrollTop=$("messages").scrollHeight};
 $("cancelContext").onclick=()=>{if(context?.mode==="edit")$("message").value=drafts.get(roomKey(selected,token))||"";clearContext();};
 $("newRoom").onclick=()=>{$("roomInput").value="";$("roomError").textContent="";$("roomDialog").showModal()};
 $("closeRoom").onclick=()=>$("roomDialog").close();
 $("roomKind").onchange=()=>{$("roomInputLabel").firstChild.textContent=$("roomKind").value==="1"?"Nextcloud user ID":"Group name"};
 $("roomForm").onsubmit=async e=>{e.preventDefault();const id=selected,kind=Number($("roomKind").value),v=$("roomInput").value;e.submitter.disabled=true;try{const r=await invoke("create_room",{id,kind,name:kind!==1?v:"",invite:kind===1?v:""});$("roomDialog").close();await refreshRooms();if(selected===id&&r?.token)selectRoom(r.token);}catch(e){$("roomError").textContent=fail(e)}finally{e.submitter.disabled=false}};
-let sending=false,composing=false;
+let composing=false,readingSignature="";
 const messageInput=$("message"),sendButton=$("sendButton");
+function reportReading(id=selected,t=token,bottom=!!t&&nearBottom()){
+ const state=JSON.stringify([id,t,bottom]);if(state===readingSignature)return;readingSignature=state;
+ invoke("reading_room",{id,token:t,atBottom:bottom}).catch(()=>{if(readingSignature===state)readingSignature="";});
+}
+function renderPending(){
+ const pane=$("messages");pane.querySelectorAll(".pendingSend").forEach(n=>n.remove());if(!selected||!token)return;
+ const list=pendingSends.get(roomKey(selected,token))||[];
+ if(list.length)pane.querySelectorAll(".empty").forEach(n=>n.remove());
+ for(const item of list){const row=make("article",null,"message mine pendingSend");row.append(make("div",item.message,"bubble"),make("div",item.status==="sending"?(item.ctx?.mode==="edit"?"Saving edit…":"Sending…"):"Not confirmed — check conversation before resending","messageTime"));if(item.status==="failed"){
+  row.append(button("Restore text",()=>{if(messageInput.value&&!confirm("Replace current draft?"))return;messageInput.value=item.message;if(item.ctx){context=item.ctx;$("composeContext").hidden=false;$("contextText").textContent=(context.mode==="edit"?"Editing: ":"Reply: ")+context.message;}messageInput.dispatchEvent(new Event("input"));messageInput.focus();}),button("Dismiss",()=>{pendingSends.set(item.key,(pendingSends.get(item.key)||[]).filter(x=>x!==item));renderPending();}));
+ }pane.append(row);}
+ sendButton.disabled=list.some(x=>x.status==="sending");
+}
 async function sendCurrent(){
- const c=nowRoom(),message=messageInput.value,ctx=context;if(sending||!message.trim()||!token||!selected)return;
- sending=true;sendButton.disabled=true;hideEmoji();
+ const c=nowRoom(),message=messageInput.value,ctx=context;if(!message.trim()||!token||!selected)return;
+ const key=roomKey(c.id,c.token),list=pendingSends.get(key)||[];if(list.some(x=>x.status==="sending"))return;
+ const item={key,message,status:"sending",ctx};pendingSends.set(key,[...list,item]);hideEmoji();notice("");
+ // Render a local pending bubble immediately; only server acknowledgement marks it sent.
+ messageInput.value="";messageInput.dataset.multiline="false";drafts.delete(key);clearContext();renderPending();$("messages").scrollTop=$("messages").scrollHeight;messageInput.focus();
  try{
   let result;if(ctx?.mode==="edit")result=await invoke("chat_action",{id:c.id,token:c.token,messageId:ctx.id,action:"edit",value:message});else result=await invoke("send_message",{id:c.id,token:c.token,message,replyTo:ctx?.mode==="reply"?ctx.id:null});
-  if(current(c)){if(messageInput.value===message){messageInput.value="";messageInput.dataset.multiline="false";drafts.delete(roomKey(c.id,c.token));}clearContext();saveDraft();if(result?.id)allMessages.set(Number(result.id),result);renderMessages({force:true});await refreshMessages({force:true});notice("");messageInput.focus();}
- }catch(e){if(current(c))notice(fail(e));}
- finally{sending=false;sendButton.disabled=false;}
+  if(!result?.id)throw Error("Server did not return a message ID; delivery not confirmed");
+  if(pendingSends.has(key))pendingSends.set(key,(pendingSends.get(key)||[]).filter(x=>x!==item));
+  if(current(c)){allMessages.set(Number(result.id),result);renderMessages({force:true});reportReading();void refreshMessages({force:true});void refreshRooms();}
+ }catch(e){item.status="failed";if(c.id===selected&&c.token===token){renderPending();notice(fail(e));}}
+ finally{if(c.id===selected&&c.token===token)renderPending();}
 }
 $("composer").onsubmit=e=>{e.preventDefault();sendCurrent();};
 messageInput.addEventListener("compositionstart",()=>composing=true);
@@ -249,18 +263,21 @@ $("manualForm").onsubmit=async e=>{e.preventDefault();if(!$("server").reportVali
 $("accountDialog").addEventListener("close",()=>{loginRun++;if(loginId)invoke("cancel_login",{id:loginId}).catch(()=>{});loginId=null;$("browserLogin").disabled=false;$("password").value=""});
 $("closeDialog").onclick=()=>$("accountDialog").close();$("add").onclick=showAdd;$("welcomeAdd").onclick=showAdd;$("home").onclick=()=>{if(!selected)showAdd();else{saveDraft();resetRoom();renderRooms();}};
 $("closeManage").onclick=()=>$("manageDialog").close();$("manageAdd").onclick=()=>{$("manageDialog").close();showAdd()};
-$("notifications").checked=setting("notifications","off")==="on";$("notifications").onchange=()=>storeSetting("notifications",$("notifications").checked?"on":"off");
+
 $("theme").value=setting("theme","system");$("theme").onchange=()=>{storeSetting("theme",$("theme").value);applyTheme();};
-$("manage").onclick=()=>{$("accountList").replaceChildren(...accounts.map(a=>{const row=make("div",null,"accountRow"),desc=make("div");desc.append(make("strong",a.username),make("p",a.server));row.append(desc,button("Remove",async()=>{if(!confirm("Remove "+a.username+" from this device?"))return;try{await invoke("remove_account",{id:a.id});roomsByAccount.delete(a.id);unreadBaselines.delete(a.id);caps.delete(a.id);for(const k of drafts.keys())if(k.startsWith(a.id+"|"))drafts.delete(k);for(const k of avatarCache.keys())if(k.startsWith("a:"+a.id+"|")||k.startsWith("f:"+a.id+":"))avatarCache.delete(k);await reloadAccounts();$("manageDialog").close();}catch(e){notice(fail(e))}}));return row;}));$("manageDialog").showModal();};
+$("manage").onclick=()=>{$("accountList").replaceChildren(...accounts.map(a=>{const row=make("div",null,"accountRow"),desc=make("div");desc.append(make("strong",a.username),make("p",a.server));row.append(desc,button("Remove",async()=>{if(!confirm("Remove "+a.username+" from this device?"))return;try{await invoke("remove_account",{id:a.id});roomsByAccount.delete(a.id);for(const k of pendingSends.keys())if(k.startsWith(a.id+"|"))pendingSends.delete(k);caps.delete(a.id);for(const k of drafts.keys())if(k.startsWith(a.id+"|"))drafts.delete(k);for(const k of avatarCache.keys())if(k.startsWith("a:"+a.id+"|")||k.startsWith("f:"+a.id+":"))avatarCache.delete(k);await reloadAccounts();$("manageDialog").close();}catch(e){notice(fail(e))}}));return row;}));$("manageDialog").showModal();};
 async function refreshDesktop(){
  try{const state=await invoke("desktop_state");if(!state||!Array.isArray(state.calls))return;
  $("callAlerts").hidden=state.calls.length===0;$("callAlerts").replaceChildren(...state.calls.map(c=>{const row=make("div",null,"callAlert");row.append(make("span","☎ "+c.name+" · "+c.user+" — Call active"),button("Join",async()=>{try{await invoke("join_detected_call",{id:c.id,token:c.token});}catch(e){notice(fail(e));}},"primary"),button("Dismiss",()=>invoke("dismiss_call",{id:c.id,token:c.token}).then(refreshDesktop).catch(e=>notice(fail(e)))));return row;}));
+ $("notifications").checked=state.messageNotifications!==false;
  $("backgroundCalls").checked=state.callsEnabled;$("closeToTray").checked=state.trayEnabled;
  $("closeToTray").disabled=state.trayAvailable===false;
  $("trayStatus").hidden=state.trayAvailable!==false;
  }catch{}
 }
-$("backgroundCalls").onchange=()=>invoke("desktop_settings",{callsEnabled:$("backgroundCalls").checked,trayEnabled:$("closeToTray").checked}).catch(e=>notice(fail(e)));
+$("backgroundCalls").onchange=()=>invoke("desktop_settings",{callsEnabled:$("backgroundCalls").checked,trayEnabled:$("closeToTray").checked,messageNotifications:$("notifications").checked}).catch(e=>notice(fail(e)));
+$("notifications").onchange=$("backgroundCalls").onchange;
+$("testNotification").onclick=()=>invoke("test_notification").then(()=>{$("notificationResult").textContent="Test requested. Check Windows Notification Center."}).catch(e=>{$("notificationResult").textContent=fail(e)});
 $("closeToTray").onchange=$("backgroundCalls").onchange;
 let availableUpdate=null,checkingUpdate=false,installingUpdate=false;
 async function loadAppVersion(){
@@ -296,4 +313,5 @@ $("installUpdate").onclick=installAvailableUpdate;$("settingsInstallUpdate").onc
 $("quitTalk").onclick=()=>{if(confirm("Quit Talk completely? Background call detection will stop."))invoke("quit_talk").catch(e=>notice(fail(e)));};
 loadAppVersion();
 setInterval(refreshDesktop,3000);refreshDesktop();setTimeout(()=>checkUpdate(),1500);setInterval(()=>checkUpdate(),6*60*60*1000);
-setInterval(refreshRooms,20000);setInterval(()=>refreshMessages(),6000);reloadAccounts(null,true).catch(e=>notice(fail(e)));
+window.__TAURI__.event?.listen?.("rooms-changed",()=>{void refreshRooms();}).catch(()=>{});
+setInterval(refreshRooms,15000);setInterval(()=>refreshMessages(),3000);reloadAccounts(null,true).catch(e=>notice(fail(e)));
