@@ -6,4 +6,4 @@
 - Update package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json and CHANGELOG together on version bumps.
 - CI must build both x86_64-pc-windows-msvc and aarch64-apple-darwin; do not release if either fails.
 - Do not claim end-to-end or HPB compatibility without real-server testing.
-- Initial version uses text chat plus browser call handoff; plan native notifications, offline cache, then dedicated media interoperability proof of concept.
+- Product direction is now full official Talk Desktop functional and interaction parity, implemented with a Rust/Tauri core and independently branded UI. Follow docs/PRODUCT-DIRECTION.md. No remote web workspace/browser fallback counts as native feature completion. Preserve multi-account isolation and thumbnail-on-demand behavior. Review licensing before importing upstream code/assets; do not claim official affiliation.\n- Preserve the installed Windows startup smoke gate and record real-device/real-server test evidence before claiming feature parity.

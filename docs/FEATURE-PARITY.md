@@ -1,4 +1,4 @@
-# v1.0.0 compatibility and acceptance matrix
+# Historical v1.0.0 compatibility and acceptance matrix\n\n> For the current product target, v1.1.1 baseline and development order, see [Product direction](PRODUCT-DIRECTION.md). This historical matrix is not the current implementation status.
 
 This is a **developer preview**, not a certification of feature parity. The Rust
 client and the actual server-provided Talk web UI are distinct modes. The project
