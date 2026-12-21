@@ -257,17 +257,38 @@ async function refreshDesktop(){
 }
 $("backgroundCalls").onchange=()=>invoke("desktop_settings",{callsEnabled:$("backgroundCalls").checked,trayEnabled:$("closeToTray").checked}).catch(e=>notice(fail(e)));
 $("closeToTray").onchange=$("backgroundCalls").onchange;
-let availableUpdate=null;
+let availableUpdate=null,checkingUpdate=false,installingUpdate=false;
+async function loadAppVersion(){
+ try{const version=await invoke("app_version");if(typeof version==="string"){$("appVersion").textContent="v"+version;$("settingsVersion").textContent=version;}}
+ catch{}
+}
 async function checkUpdate(manual=false){
+ if(checkingUpdate||installingUpdate)return;
+ checkingUpdate=true;$("checkUpdate").disabled=true;
  if(manual)$("updateStatus").textContent="Checking…";
- try{const result=await invoke("check_update");if(!result?.status)return;$("updateStatus").textContent=result.message;
- availableUpdate=result.status==="available"?result.version:null;
- $("updateBanner").hidden=!availableUpdate;$("updateSummary").textContent=availableUpdate?"Update "+availableUpdate+" is available":"";
- }catch(e){if(manual)$("updateStatus").textContent=fail(e);}
+ try{
+  const result=await invoke("check_update");if(!result?.status)throw new Error("Update channel unavailable");
+  $("updateStatus").textContent=result.message;
+  availableUpdate=result.status==="available"?result.version:null;
+  $("updateBanner").hidden=!availableUpdate;
+  $("settingsInstallUpdate").hidden=!availableUpdate;
+  $("manualUpdateHelp").hidden=result.status!=="unconfigured";
+  $("updateSummary").textContent=availableUpdate?"Update "+availableUpdate+" is available":"";
+ }catch(e){$("updateStatus").textContent=fail(e);}
+ finally{checkingUpdate=false;$("checkUpdate").disabled=false;}
+}
+async function installAvailableUpdate(){
+ if(installingUpdate||!availableUpdate||!confirm("Install the verified update now? Talk will restart. Finish your calls first."))return;
+ installingUpdate=true;$("installUpdate").disabled=true;$("settingsInstallUpdate").disabled=true;$("checkUpdate").disabled=true;
+ $("updateStatus").textContent="Downloading and verifying update…";
+ try{await invoke("install_update",{version:availableUpdate});}
+ catch(e){$("updateStatus").textContent=fail(e);notice(fail(e));}
+ finally{installingUpdate=false;$("installUpdate").disabled=false;$("settingsInstallUpdate").disabled=false;$("checkUpdate").disabled=false;}
 }
 $("checkUpdate").onclick=()=>checkUpdate(true);$("openReleases").onclick=()=>invoke("open_releases").catch(e=>notice(fail(e)));
 $("dismissUpdate").onclick=()=>$("updateBanner").hidden=true;
-$("installUpdate").onclick=async()=>{if(!availableUpdate||!confirm("Install the verified update now? Talk will restart. Finish your calls first."))return;
- $("installUpdate").disabled=true;try{await invoke("install_update",{version:availableUpdate});}catch(e){notice(fail(e));}finally{$("installUpdate").disabled=false;}};
+$("installUpdate").onclick=installAvailableUpdate;$("settingsInstallUpdate").onclick=installAvailableUpdate;
+$("quitTalk").onclick=()=>{if(confirm("Quit Talk completely? Background call detection will stop."))invoke("quit_talk").catch(e=>notice(fail(e)));};
+loadAppVersion();
 setInterval(refreshDesktop,3000);refreshDesktop();setTimeout(()=>checkUpdate(),1500);setInterval(()=>checkUpdate(),6*60*60*1000);
 setInterval(refreshRooms,20000);setInterval(()=>refreshMessages(),6000);reloadAccounts(null,true).catch(e=>notice(fail(e)));

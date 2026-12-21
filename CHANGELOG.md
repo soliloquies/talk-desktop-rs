@@ -1,3 +1,11 @@
+## v1.2.0 — UI and update foundation preview
+- Refresh the independent RS workspace with blue/neutral colors, light/dark account rail, clearer active conversations and updated composer styling.
+- Show the exact installed Rust version and dedicated software-update controls in settings; support explicit Quit Talk from the bundled UI.
+- Keep existing per-user NSIS installation identity, disallow downgrades, document update mode and publish a matching one-click upgrade launcher alongside the setup EXE.
+- Verify real v1.1.1 → current installed NSIS upgrade, startup and preservation of local account/settings metadata in Windows CI.
+- Signed in-app updates remain gated on deployment of a trusted update key and reachable HTTPS mirror. No secret or GitHub token is embedded.
+- Functional parity remains in progress; no new HPB or media claims.
+
 ## v1.1.1 — startup reliability hotfix
 - Optional tray failure no longer aborts startup or hides the window; background call polling stays available.
 - Unsigned builds no longer initialize an unused updater plugin.

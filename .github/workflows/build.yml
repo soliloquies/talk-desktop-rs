@@ -68,16 +68,18 @@ jobs:
           set -euo pipefail
           if [[ -n "$TALK_UPDATE_PUBKEY" || -n "$TALK_UPDATE_BASE_URL" || -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
             test -n "$TALK_UPDATE_PUBKEY" && test -n "$TALK_UPDATE_BASE_URL" && test -n "$TAURI_SIGNING_PRIVATE_KEY"
-            python -c 'import os,json; from urllib.parse import urlparse; u=urlparse(os.environ["TALK_UPDATE_BASE_URL"]); assert u.scheme=="https" and u.hostname and not u.username and not u.query and not u.fragment; json.dump({"bundle":{"createUpdaterArtifacts":True},"plugins":{"updater":{"pubkey":os.environ["TALK_UPDATE_PUBKEY"]}}},open("src-tauri/updater-ci.json","w"))'
+            python -c 'import os,json; from urllib.parse import urlparse; u=urlparse(os.environ["TALK_UPDATE_BASE_URL"]); assert u.scheme=="https" and u.hostname and not u.username and not u.query and not u.fragment; json.dump({"bundle":{"createUpdaterArtifacts":True},"plugins":{"updater":{"pubkey":os.environ["TALK_UPDATE_PUBKEY"],"windows":{"installMode":"passive"}}}},open("src-tauri/updater-ci.json","w"))'
             bundles="${{ matrix.bundles }}"; if [[ "${{ matrix.label }}" == macos-arm64 ]]; then bundles="$bundles,app"; fi
             npm run tauri -- build --target ${{ matrix.target }} --bundles "$bundles" --config src-tauri/updater-ci.json
           else
             unset TALK_UPDATE_PUBKEY TALK_UPDATE_BASE_URL TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
             npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
           fi
-      - name: Windows installed-app startup smoke
+      - name: Windows installed-app upgrade and startup smoke
         if: matrix.label == 'windows-x64'
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: ./scripts/windows-startup-smoke.ps1
       - uses: actions/upload-artifact@v4
         with:
@@ -125,5 +127,6 @@ jobs:
           if [[ -n "$TALK_UPDATE_BASE_URL" ]]; then
             python3 scripts/update_manifest.py "$version" "$TALK_UPDATE_BASE_URL" release
           fi
+          python3 scripts/make_upgrade_launcher.py release
           (cd release && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -printf '%f\n' | sort | xargs -d '\n' sha256sum > SHA256SUMS.txt)
           gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --notes-file CHANGELOG.md

@@ -23,7 +23,7 @@ pub fn init(app:&tauri::AppHandle){app.manage(UpdateLock(AtomicBool::new(false))
 #[tauri::command]
 pub async fn check_update(window:tauri::WebviewWindow)->Res<UpdateStatus>{
  main_only(&window)?;
- let Some(updater)=channel(window.app_handle())?else{return Ok(UpdateStatus{status:"unconfigured".into(),message:"Signed update channel not configured for this build. Use Releases.".into(),version:None})};
+ let Some(updater)=channel(window.app_handle())?else{return Ok(UpdateStatus{status:"unconfigured".into(),message:"Signed update channel is not configured. Download the new installer from Releases and upgrade without uninstalling.".into(),version:None})};
  match updater.check().await.map_err(|_|"Update check unavailable")?{
   Some(update)=>Ok(UpdateStatus{status:"available".into(),message:format!("Version {} available",update.version),version:Some(update.version)}),
   None=>Ok(UpdateStatus{status:"current".into(),message:"You have the latest available signed version.".into(),version:None})

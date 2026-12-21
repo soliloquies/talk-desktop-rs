@@ -377,6 +377,17 @@ fn notify_unread(window:tauri::WebviewWindow,app:tauri::AppHandle,count:u32)->Re
     app.notification().builder().title("Talk Desktop RS").body(format!("{count} new unread messages")).show().map_err(|_|"Desktop notifications unavailable".into())
 }
 
+#[tauri::command]
+fn app_version(window:tauri::WebviewWindow)->Res<&'static str>{
+    main_only(&window)?;
+    Ok(env!("CARGO_PKG_VERSION"))
+}
+#[tauri::command]
+fn quit_talk(window:tauri::WebviewWindow)->Res<()>{
+    main_only(&window)?;
+    window.app_handle().exit(0);
+    Ok(())
+}
 fn main(){
     startup::record("process-start");
     // Release Windows binaries have no console; never log panic payloads (may contain private data).
@@ -402,7 +413,7 @@ fn main(){
       desktop::init(app.handle(),&directory);
       startup::record("setup-complete");
       Ok(())
-    }).invoke_handler(tauri::generate_handler![startup::ui_ready,accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,upload_file,notify_unread,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
+    }).invoke_handler(tauri::generate_handler![startup::ui_ready,app_version,quit_talk,accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,upload_file,notify_unread,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
        .run(tauri::generate_context!());
     if result.is_err(){
         startup::record("startup-failed");
