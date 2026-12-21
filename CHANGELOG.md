@@ -1,3 +1,8 @@
+## v1.4.1 — macOS Apple Silicon packaging hotfix
+- Explicit ad-hoc signature for macOS app bundles; not Developer ID signing or notarization.
+- Before publishing, verify the actual ARM64 disk image, mounted and copied application bundle signatures, bundle ID/version and native startup readiness on macOS CI. Preserve existing installation identity and accounts.
+- Continue to require Windows installed-app upgrade/startup validation. Real-device Gatekeeper acceptance remains required.
+
 ## v1.4.0 — integrated developer preview (acceptance pending)
 - Split Login Flow preparation from detached default-browser dispatch; display both measured durations separately. Prepare after a stable HTTPS URL, open browser only on explicit click.
 - Native experimental HPB chat signaling, received typing indicators, privacy-aware outgoing typing, chat refresh hint, scope/reconnect and REST fallback. No force-replacement of existing sessions, no native media call.

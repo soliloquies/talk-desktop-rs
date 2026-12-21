@@ -2,7 +2,7 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v1.4.0 integrated developer preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v1.4.1 integrated developer preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Login Flow v2 and app-password alternative; OS credential vault. Retains v0.1 account identity.
@@ -26,7 +26,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri -- build
 ```
 
-See docs/TESTING.md for device tests. CI builds both platforms and publishes a versioned prerelease only if EXE/MSI/DMG are all uploaded. Packages remain unsigned/unnotarized. Verify SHA256 and test before rollout.
+See docs/TESTING.md for device tests. CI builds both platforms and publishes a versioned prerelease only if EXE/MSI/DMG are all uploaded. macOS packages use ad-hoc code signing and CI validates the shipped DMG signature, ARM64 architecture and copied-app startup. They are not Apple Developer ID signed or notarized; macOS may still require per-app approval. Windows installers are unsigned. Verify SHA256 and test before rollout.
 
 ## Identity
 Talk Desktop RS is independent and unofficial. The blue RS icon is original and intentionally distinguished from Nextcloud's official trademark artwork; no affiliation implied. See https://nextcloud.com/trademarks/ and https://github.com/nextcloud/talk-desktop/blob/main/REUSE.toml. Nextcloud APIs used for interoperability. Source remains private; license selection pending.
@@ -36,6 +36,9 @@ Native image windows, emoji composer and IME-safe Enter, close-to-tray, and Rust
 
 ## Startup diagnostics
 See [startup troubleshooting](docs/STARTUP.md) for Windows launch failures and privacy-safe startup logs.
+
+## macOS Apple Silicon installation
+Download the aarch64 DMG from the release, verify its SHA256 against the release manifest, open the DMG and drag Talk Desktop RS into Applications. If a verified package is blocked only because the developer is unverified, follow [Apple’s per-app Privacy & Security approval guidance](https://support.apple.com/en-us/102445). If the app is reported damaged or signature verification fails, do not bypass the warning: report the DMG hash and the output of `codesign --verify --deep --strict --verbose=2 '/Applications/Talk Desktop RS.app'`. No system-wide Gatekeeper changes are required. Full Developer ID signing and notarization require an Apple Developer account/certificate and CI credentials.
 
 ## Windows in-place upgrade
 Quit Talk (including its tray process) and run the new NSIS setup with `/P /UPDATE /R`, or use the release-provided Update-TalkDesktopRS.cmd beside the matching setup EXE. Keep your existing account data; see [UPDATER.md](docs/UPDATER.md).
