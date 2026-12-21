@@ -8,6 +8,7 @@ mod desktop;
 mod viewer;
 mod updater;
 mod startup;
+mod features;
 use uuid::Uuid;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tauri_plugin_notification::NotificationExt;
@@ -60,7 +61,7 @@ async fn request(core:&Core,a:&Account,pwd:&str,method:Method,path:&str,query:&[
     let response=req.send().await.map_err(|_|"Network or TLS connection failed".to_string())?;
     if response.status()==StatusCode::NOT_MODIFIED {return Ok(Value::Array(vec![]));}
     if !response.status().is_success(){return Err(format!("Nextcloud returned HTTP {}",response.status().as_u16()));}
-    let json:Value=response.json().await.map_err(|_|"Invalid Nextcloud API response".to_string())?;
+    let json:Value=serde_json::from_slice(&bounded_body(response,16*1024*1024).await?).map_err(|_|"Invalid Nextcloud API response".to_string())?;
     let meta=&json["ocs"]["meta"];
     if meta["status"].as_str()==Some("failure"){return Err(format!("Nextcloud API error {}",meta["statuscode"]));}
     json["ocs"].get("data").cloned().ok_or("Missing OCS data".into())
@@ -241,6 +242,11 @@ async fn room_action(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,t
       "read"=>(Method::POST,format!("{}/read",room_path(&token)?),None),
       "notify"=>{let level=value.and_then(|v|v.parse::<u8>().ok()).filter(|v|*v<=3).ok_or("Invalid notification level")?;(Method::POST,format!("{room}/notify"),Some(serde_json::json!({"level":level})))},
       "rename"=>{let name=value.ok_or("Missing name")?;if name.trim().is_empty()||name.chars().count()>255{return Err("Invalid room name".into());}(Method::PUT,room,Some(serde_json::json!({"roomName":name})))},
+      "description"=>{let description=value.unwrap_or_default();if description.chars().count()>2000{return Err("Description too long".into());}(Method::PUT,format!("{room}/description"),Some(serde_json::json!({"description":description})))},
+      "public"=>(Method::POST,format!("{room}/public"),None),
+      "private"=>(Method::DELETE,format!("{room}/public"),None),
+      "read-only"|"lobby"=>{let state=value.and_then(|v|v.parse::<u8>().ok()).filter(|v|*v<=1).ok_or("Invalid state")?;let suffix=if action=="lobby"{"webinar/lobby"}else{"read-only"};(Method::PUT,format!("{room}/{suffix}"),Some(serde_json::json!({"state":state})))},
+      "leave"=>(Method::DELETE,format!("{room}/participants/self"),None),
       _=>return Err("Unsupported conversation action".into())
     };
     request(&core,&a,&pwd,method,&path,&[],body).await
@@ -256,7 +262,7 @@ async fn create_room(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,k
     let (a,pwd)=credentials(&core,&id)?;
     let body=match kind {
       1 if !invite.trim().is_empty()=>serde_json::json!({"roomType":1,"invite":invite.trim()}),
-      2 if !name.trim().is_empty()&&name.chars().count()<=255=>serde_json::json!({"roomType":2,"roomName":name.trim()}),
+      2|3 if !name.trim().is_empty()&&name.chars().count()<=255=>serde_json::json!({"roomType":kind,"roomName":name.trim()}),
       _=>return Err("Enter a username or group name".into())
     };
     request(&core,&a,&pwd,Method::POST,"ocs/v2.php/apps/spreed/api/v4/room",&[],Some(body)).await
@@ -324,6 +330,9 @@ async fn original_image(window:tauri::WebviewWindow,core:State<'_,Core>,id:Strin
     fetch_original(&core,&id,file_id).await
 }
 async fn fetch_original(core:&Core,id:&str,file_id:u64)->Res<String>{
+    raster_data(fetch_file(core,id,file_id).await?,32*1024*1024).await
+}
+async fn fetch_file(core:&Core,id:&str,file_id:u64)->Res<reqwest::Response>{
     if file_id==0{return Err("Invalid file ID".into());}
     let (a,pwd)=credentials(core,id)?;
     let dav=endpoint(&a,"remote.php/dav/")?;
@@ -335,7 +344,26 @@ async fn fetch_original(core:&Core,id:&str,file_id:u64)->Res<String>{
     let xml=String::from_utf8(bounded_body(response,1024*1024).await?).map_err(|_|"Invalid WebDAV response")?;
     let url=dav_search_url(&a,&xml,file_id)?;
     let response=core.http.get(url).basic_auth(&a.username,Some(&pwd)).timeout(Duration::from_secs(120)).send().await.map_err(|_|"Original image download failed")?;
-    raster_data(response,32*1024*1024).await
+    Ok(response)
+}
+#[tauri::command]
+async fn download_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,file_id:u64,name:String)->Res<String>{
+    main_only(&window)?;let name=safe_filename(&name)?;
+    let data=bounded_body(fetch_file(&core,&id,file_id).await?,64*1024*1024).await?;
+    let dir=window.app_handle().path().download_dir().map_err(|_|"Downloads folder unavailable")?;
+    fs::create_dir_all(&dir).map_err(|_|"Cannot create Downloads folder")?;
+    let path=dir.join(format!("Talk-{}-{name}",Uuid::new_v4()));
+    use std::io::Write;
+    let mut output=fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|_|"Cannot create download")?;
+    if output.write_all(&data).is_err(){drop(output);let _=fs::remove_file(&path);return Err("Cannot write download".into());}
+    Ok(path.to_string_lossy().into_owned())
+}
+#[tauri::command]
+async fn audio_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,file_id:u64)->Res<String>{
+    main_only(&window)?;
+    let data=bounded_body(fetch_file(&core,&id,file_id).await?,20*1024*1024).await?;
+    let mime=if data.starts_with(b"OggS"){"audio/ogg"}else if data.starts_with(b"\x1a\x45\xdf\xa3"){"audio/webm"}else if data.get(4..8)==Some(b"ftyp"){"audio/mp4"}else if data.starts_with(b"ID3"){"audio/mpeg"}else if data.starts_with(b"RIFF")&&data.get(8..12)==Some(b"WAVE"){"audio/wav"}else{return Err("Unsupported audio encoding".into());};
+    Ok(format!("data:{mime};base64,{}",STANDARD.encode(data)))
 }
 #[tauri::command]
 fn open_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,file_id:u64)->Res<()>{
@@ -353,7 +381,7 @@ fn dav_url(a:&Account,parts:&[&str])->Res<Url>{
     Ok(u)
 }
 #[tauri::command]
-async fn upload_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,name:String,data:String)->Res<Value>{
+async fn upload_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,name:String,data:String,voice:Option<bool>)->Res<Value>{
     main_only(&window)?;
     room_path(&token)?;let name=safe_filename(&name)?;
     const LIMIT:usize=20*1024*1024;
@@ -368,7 +396,9 @@ async fn upload_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,t
     let path=format!("/{folder}/{name}");
     let r=core.http.put(dav_url(&a,&[&folder,&name])?).basic_auth(&a.username,Some(&pwd)).header("If-None-Match","*").header("Content-Type","application/octet-stream").timeout(Duration::from_secs(120)).body(bytes).send().await.map_err(|_|format!("Upload failed; inspect {folder} in Nextcloud Files"))?;
     if !r.status().is_success(){return Err(format!("Upload HTTP {}; inspect {folder} in Files",r.status().as_u16()));}
-    request(&core,&a,&pwd,Method::POST,"ocs/v2.php/apps/files_sharing/api/v1/shares",&[],Some(serde_json::json!({"shareType":10,"shareWith":token,"path":path}))).await.map_err(|e|format!("File uploaded, but sharing failed ({e}). File is saved at {path}."))
+    let mut share=serde_json::json!({"shareType":10,"shareWith":token,"path":path});
+    if voice.unwrap_or(false){share["talkMetaData"]=Value::String("{\"messageType\":\"voice-message\"}".into());}
+    request(&core,&a,&pwd,Method::POST,"ocs/v2.php/apps/files_sharing/api/v1/shares",&[],Some(share)).await.map_err(|e|format!("File uploaded, but sharing failed ({e}). File is saved at {path}."))
 }
 #[tauri::command]
 fn notify_unread(window:tauri::WebviewWindow,app:tauri::AppHandle,count:u32)->Res<()>{
@@ -413,7 +443,7 @@ fn main(){
       desktop::init(app.handle(),&directory);
       startup::record("setup-complete");
       Ok(())
-    }).invoke_handler(tauri::generate_handler![startup::ui_ready,app_version,quit_talk,accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,upload_file,notify_unread,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
+    }).invoke_handler(tauri::generate_handler![features::create_poll,features::poll_action,features::mention_candidates,features::shared_items,features::history_search,features::messages_since,features::member_action,features::call_readiness,startup::ui_ready,app_version,quit_talk,accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,download_file,audio_file,upload_file,notify_unread,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
        .run(tauri::generate_context!());
     if result.is_err(){
         startup::record("startup-failed");

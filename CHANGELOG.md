@@ -1,3 +1,11 @@
+## v1.3.0 — integrated conversation preview
+- Bundled UI and bounded Rust OCS history search, mentions, poll creation/voting/results/closure and shared-items overview.
+- Public conversation creation, public/private access, description, read-only and lobby controls, member promotion/demotion/removal and leave.
+- Authenticated native file downloads (64 MiB limit), on-demand audio playback and capability-gated voice recording/sharing (60 seconds; 20 MiB limit).
+- Incremental current-room chat reads with periodic latest-page reconciliation; fixed maximum response sizes and room/account-scoped dialogs.
+- Safe signaling configuration diagnostics return only mode and STUN/TURN counts, not authentication tickets or credentials. No native media engine or HPB connection claimed.
+- Existing installer identity, tray, updater and upgrade/startup gates retained. See docs/INTEGRATED-ACCEPTANCE.md for incomplete features, test status and limitations. This is not a 2.0 parity release.
+
 ## v1.2.0 — UI and update foundation preview
 - Refresh the independent RS workspace with blue/neutral colors, light/dark account rail, clearer active conversations and updated composer styling.
 - Show the exact installed Rust version and dedicated software-update controls in settings; support explicit Quit Talk from the bundled UI.

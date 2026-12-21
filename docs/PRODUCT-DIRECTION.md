@@ -36,7 +36,7 @@ Pin the actual upstream release/commit and supported Nextcloud/Talk versions in 
 
 ## Current baseline
 
-v1.1.1 launches on the user's Windows installation (user-confirmed). The code provides core messaging, multi-account, previews, separate image windows, tray, polling-based active-call detection and configurable signed updates. Real signaling/media, full messaging and conversation features, synchronization, and production update deployment are still outstanding. Runtime feature changes must be implemented and tested in successive code commits rather than marked complete in this roadmap.
+v1.1.1 launches on the user's Windows installation (user-confirmed). The code provides core messaging, multi-account, previews, separate image windows, tray, polling-based active-call detection and configurable signed updates. Real signaling/media, full messaging and conversation features, synchronization, and production update deployment are still outstanding. Runtime features may be delivered in an integrated commit; only tested functionality may be marked verified. See [integrated acceptance](INTEGRATED-ACCEPTANCE.md) for v1.3.0 status.
 
 ## Release rules
 

@@ -1,13 +1,13 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{})});
  const page=await browser.newPage({viewport:{width:1280,height:720}});
  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await page.addInitScript(()=>{
    const messages=Array.from({length:50},(_,i)=>({id:i+1,actorType:'users',actorId:i%2?'demo':'alice',actorDisplayName:i%2?'Demo':'Alice',message:i===49?'{file}':'Message '+i,timestamp:1766000000+i*120,messageParameters:i===49?{file:{type:'file',id:'123',name:'example.jpg'}}:{}}));
    const rooms=Array.from({length:25},(_,i)=>({token:'room'+i,displayName:'Test conversation '+i,lastActivity:1766000000-i*100,unreadMessages:i%3,isFavorite:i===0,lastMessage:messages[49]}));
-   window.__calls=[];const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1kAAAAASUVORK5CYII=';window.__TAURI__={core:{invoke:async(cmd,args)=>{window.__calls.push({cmd,args}); if(cmd==='app_version')return '1.2.0';if(cmd==='accounts')return [{id:'a',username:'demo',server:'https://example.invalid:8443/'},{id:'b',username:'second',server:'https://example.invalid:8443/'}];if(cmd==='list_rooms')return rooms;if(cmd==='get_messages')return messages;if(cmd==='server_capabilities')return {capabilities:{spreed:{features:['reactions','edit-messages','delete-messages']}}};if(cmd==='image_data')return png;if(cmd==='original_image')return png;if(cmd==='send_message')return {};if(cmd==='desktop_state')return {callsEnabled:true,trayEnabled:true,trayAvailable:true,calls:[]};if(cmd==='check_update')return {status:'unconfigured',message:'Signed update not configured'};if(cmd==='participants')return [{displayName:'Demo'},{displayName:'Alice'}];return {};}}};
+   window.__calls=[];const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1kAAAAASUVORK5CYII=';window.__TAURI__={core:{invoke:async(cmd,args)=>{window.__calls.push({cmd,args}); if(cmd==='app_version')return '1.3.0';if(cmd==='accounts')return [{id:'a',username:'demo',server:'https://example.invalid:8443/'},{id:'b',username:'second',server:'https://example.invalid:8443/'}];if(cmd==='list_rooms')return rooms;if(cmd==='get_messages')return messages;if(cmd==='messages_since')return [];if(cmd==='history_search')return {matches:[messages[0]],scanned:50,truncated:false};if(cmd==='mention_candidates')return [{id:'alice',label:'Alice'}];if(cmd==='shared_items')return {file:[messages[49]]};if(cmd==='create_poll')return {id:3};if(cmd==='server_capabilities')return {capabilities:{spreed:{features:['reactions','edit-messages','delete-messages','talk-polls','rich-object-list-media']}}};if(cmd==='image_data')return png;if(cmd==='original_image')return png;if(cmd==='send_message')return {};if(cmd==='desktop_state')return {callsEnabled:true,trayEnabled:true,trayAvailable:true,calls:[]};if(cmd==='check_update')return {status:'unconfigured',message:'Signed update not configured'};if(cmd==='participants')return [{displayName:'Demo'},{displayName:'Alice'}];return {};}}};
  });
  await page.goto(require('node:url').pathToFileURL(require('node:path').resolve('src/index.html')).href);
  await page.waitForFunction(()=>window.__calls.some(x=>x.cmd==='ui_ready'));
@@ -17,6 +17,11 @@ const assert=require('node:assert/strict');
  await page.getByRole('button',{name:'Conversation details'}).click();
  await page.getByText('Alice',{exact:true}).last().waitFor();
  await page.locator('#closeInfo').click();
+ await page.locator('#historySearch').click();await page.locator('#featureBody input').fill('Message');await page.locator('#featureBody').getByRole('button',{name:'Search',exact:true}).click();await page.getByText('1 matches · 50 messages checked').waitFor();await page.locator('#featureClose').click();
+ await page.locator('#mentionUser').click();await page.locator('#featureBody').getByRole('button',{name:'Alice',exact:true}).click();assert.ok((await page.locator('#message').inputValue()).includes('@alice'));await page.locator('#message').fill('');
+ await page.locator('#sharedItems').click();await page.locator('#featureBody').getByRole('button',{name:/example.jpg/}).first().waitFor();await page.locator('#featureClose').click();
+ await page.locator('#newPoll').click();await page.locator('#featureBody input').first().fill('Choose');await page.locator('#featureBody textarea').fill('One\nTwo');await page.locator('#featureBody').getByRole('button',{name:'Create poll'}).click();await page.waitForFunction(()=>window.__calls.some(x=>x.cmd==='create_poll'));await page.locator('#featureDialog').waitFor({state:'hidden'});
+
  await page.locator('.message:not(.system)').first().hover();
  await page.locator('.message:not(.system)').first().getByRole('button',{name:'Reply'}).click();
  assert.equal(await page.locator('#composeContext').isVisible(),true);
@@ -58,7 +63,7 @@ const assert=require('node:assert/strict');
  await page.locator('#fullTalk').click();
  assert.deepEqual(await page.evaluate(()=>window.__calls.filter(x=>x.cmd==='open_workspace').map(x=>x.args.id)),['a','b']);
  await page.locator('#manage').click();
- await page.waitForFunction(()=>document.getElementById('settingsVersion').textContent==='1.2.0');
+ await page.waitForFunction(()=>document.getElementById('settingsVersion').textContent==='1.3.0');
  await page.locator('#checkUpdate').click();
  await page.waitForFunction(()=>document.getElementById('updateStatus').textContent==='Signed update not configured');
  assert.equal(await page.locator('#manualUpdateHelp').isVisible(),true);

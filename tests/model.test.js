@@ -16,3 +16,8 @@ test("notification levels never alert muted rooms and respect mention-only polic
  assert.equal(M.shouldNotify({notificationLevel:0,type:1}),true);
  assert.equal(M.shouldNotify({notificationLevel:0,type:2,unreadMention:false}),false);
 });
+test("poll rich objects only accept a positive numeric ID",()=>{
+ assert.equal(M.pollId({messageParameters:{poll:{type:"poll",id:"42"}}}),42);
+ assert.equal(M.pollId({messageParameters:{poll:{type:"poll",id:"../../x"}}}),null);
+ assert.equal(M.pollId({messageParameters:{poll:{type:"poll",id:"0"}}}),null);
+});
