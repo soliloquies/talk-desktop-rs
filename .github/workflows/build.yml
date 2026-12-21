@@ -1,0 +1,90 @@
+name: Build desktop preview
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            label: windows-x64
+            bundles: nsis,msi
+          - runner: macos-14
+            target: aarch64-apple-darwin
+            label: macos-arm64
+            bundles: dmg
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm install --no-audit --no-fund
+      - run: npm run check
+      - run: npm run icons
+      - name: Test Rust protocol helpers
+        run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
+      - name: Compile and bundle
+        run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TalkDesktopRS-${{ matrix.label }}
+          if-no-files-found: error
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
+
+  publish:
+    needs: build
+    if: github.repository == 'soliloquies/talk-desktop-rs' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: binaries
+      - name: Publish versioned preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          tag="v${version}"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "Tag does not match package version"; exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag already exists; immutable preview preserved. Bump version to publish again."
+            exit 0
+          fi
+          mkdir release
+          find binaries -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' \) -exec cp {} release/ \;
+          test "$(find release -name '*.dmg' | wc -l)" -ge 1
+          test "$(find release -name '*.exe' | wc -l)" -ge 1
+          test "$(find release -name '*.msi' | wc -l)" -ge 1
+          (cd release && sha256sum *.dmg *.exe *.msi > SHA256SUMS.txt)
+          gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --notes-file CHANGELOG.md

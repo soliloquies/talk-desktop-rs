@@ -1,0 +1,1 @@
+{"name":"talk-desktop-rs","version":"0.1.0","private":true,"scripts":{"tauri":"tauri","icons":"tauri icon src-tauri/app-icon.svg","check":"node --check src/app.js"},"devDependencies":{"@tauri-apps/cli":"^2.0.0"}}
