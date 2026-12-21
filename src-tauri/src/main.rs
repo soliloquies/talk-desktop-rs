@@ -9,6 +9,8 @@ mod viewer;
 mod updater;
 mod startup;
 mod features;
+mod cache;
+mod signaling;
 use uuid::Uuid;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tauri_plugin_notification::NotificationExt;
@@ -17,8 +19,8 @@ const SERVICE: &str = "io.github.soliloquies.talkdesktoprs";
 type Res<T> = Result<T, String>;
 #[derive(Clone, Serialize, Deserialize)]
 struct Account { id: String, server: String, username: String }
-struct Pending { server: String, endpoint: Url, token: String, started: Instant }
-struct Core { http: Client, accounts: Mutex<Vec<Account>>, pending: Mutex<HashMap<String, Pending>>, directory: PathBuf }
+struct Pending { server: String, endpoint: Url, token: String, login: Url, started: Instant, launched: bool }
+struct Core { http: Client, accounts: Mutex<Vec<Account>>, pending: Mutex<HashMap<String, Pending>>, directory: PathBuf, cache_lock:Mutex<()> }
 
 
 fn main_only(window:&tauri::WebviewWindow)->Res<()> {
@@ -93,22 +95,39 @@ struct Poll { token:String, endpoint:String }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
 struct LoginResult { server:String, login_name:String, app_password:String }
+#[derive(Serialize)]
+#[serde(rename_all="camelCase")]
+struct PreparedLogin { id:String, prepare_ms:u64 }
 #[tauri::command]
-async fn begin_login(window:tauri::WebviewWindow,core:State<'_,Core>,server:String)->Res<String>{
+async fn prepare_login(window:tauri::WebviewWindow,core:State<'_,Core>,server:String)->Res<PreparedLogin>{
     main_only(&window)?;
+    let started=Instant::now();
     let origin=base(&server)?;
-    let r=core.http.post(origin.join("index.php/login/v2").map_err(|_|"Invalid URL")?).send().await.map_err(|_|"Login request failed")?;
+    let r=core.http.post(origin.join("index.php/login/v2").map_err(|_|"Invalid URL")?).timeout(Duration::from_secs(12)).send().await.map_err(|_|"Login request failed")?;
     if !r.status().is_success(){return Err(format!("Login HTTP {}",r.status().as_u16()));}
-    let s:Start=r.json().await.map_err(|_|"Invalid Login Flow response")?;
+    let s:Start=serde_json::from_slice(&bounded_body(r,64*1024).await?).map_err(|_|"Invalid Login Flow response")?;
     let login=Url::parse(&s.login).map_err(|_|"Invalid login URL")?;
     let endpoint=Url::parse(&s.poll.endpoint).map_err(|_|"Invalid poll URL")?;
     if !same_origin(&origin,&login)||!same_origin(&origin,&endpoint){return Err("Server returned a different login origin; use an app password instead".into());}
     let id=Uuid::new_v4().to_string();
-    open::that(login.as_str()).map_err(|_|"Could not open system browser")?;
     let mut pending=core.pending.lock().map_err(|_|"State unavailable")?;
-    pending.retain(|_,p|p.started.elapsed()<Duration::from_secs(600));
-    pending.insert(id.clone(),Pending{server:origin.to_string(),endpoint,token:s.poll.token,started:Instant::now()});
-    Ok(id)
+    pending.retain(|_,p|p.started.elapsed()<Duration::from_secs(if p.launched{600}else{120}));
+    if pending.len()>=8{return Err("Too many pending login attempts; please wait".into());}
+    pending.insert(id.clone(),Pending{server:origin.to_string(),endpoint,token:s.poll.token,login,started:Instant::now(),launched:false});
+    Ok(PreparedLogin{id,prepare_ms:started.elapsed().as_millis() as u64})
+}
+#[tauri::command]
+async fn launch_login(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<u64>{
+    main_only(&window)?;
+    let started=Instant::now();
+    let login={
+        let mut p=core.pending.lock().map_err(|_|"State unavailable")?;
+        let e=p.get_mut(&id).ok_or("Login expired; please try again")?;
+        if e.launched||e.started.elapsed()>=Duration::from_secs(120){return Err("Login expired or already launched".into());}
+        e.launched=true;e.started=Instant::now();e.login.clone()
+    };
+    open::that_detached(login.as_str()).map_err(|_|"Could not open system browser")?;
+    Ok(started.elapsed().as_millis() as u64)
 }
 #[tauri::command]
 async fn poll_login(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<Option<Account>>{
@@ -116,15 +135,15 @@ async fn poll_login(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->
     let (server,endpoint,token)={
         let mut p=core.pending.lock().map_err(|_|"State unavailable")?;
         p.retain(|_,v|v.started.elapsed()<Duration::from_secs(600));
-        let entry=p.get(&id).ok_or("Login expired; please try again")?;
+        let entry=p.get(&id).filter(|e|e.launched).ok_or("Login expired; please try again")?;
         (entry.server.clone(),entry.endpoint.clone(),entry.token.clone())
     };
     let r=core.http.post(endpoint).form(&[("token",token)]).send().await.map_err(|_|"Login polling failed")?;
     if r.status()==StatusCode::NOT_FOUND{return Ok(None);}
     if !r.status().is_success(){return Err(format!("Login polling HTTP {}",r.status().as_u16()));}
-    let data:LoginResult=r.json().await.map_err(|_|"Invalid login response")?;
+    let data:LoginResult=serde_json::from_slice(&bounded_body(r,64*1024).await?).map_err(|_|"Invalid login response")?;
     if base(&server)?!=base(&data.server)?{return Err("Login result server mismatch".into());}
-    core.pending.lock().map_err(|_|"State unavailable")?.remove(&id);
+    if core.pending.lock().map_err(|_|"State unavailable")?.remove(&id).is_none(){return Err("Login cancelled".into());}
     Ok(Some(save_account(&core,&server,&data.login_name,&data.app_password).await?))
 }
 #[tauri::command]
@@ -138,10 +157,11 @@ fn remove_account(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Re
     if let Some(w)=window.app_handle().get_webview_window(&format!("talk-{id}")) {w.close().map_err(|_|"Close the Talk workspace first")?;}
     viewer::close_account_viewers(window.app_handle(),&id);
     desktop::forget_account(window.app_handle(),&id);
+    signaling::forget(window.app_handle(),&id);
     let mut a=core.accounts.lock().map_err(|_|"State unavailable")?;
     let mut next=a.clone();next.retain(|x|x.id!=id);
     match key(&id)?.delete_credential(){Ok(())|Err(keyring::Error::NoEntry)=>{},Err(_)=>return Err("Could not delete stored credentials".into())}
-    persist(&core,&next)?;*a=next;Ok(())
+    persist(&core,&next)?;*a=next;drop(a);cache::purge(&core,&id)
 }
 fn room_path(token:&str)->Res<String>{
     if token.is_empty()||!token.chars().all(|c|c.is_ascii_alphanumeric()||c=='-'||c=='_'){return Err("Invalid conversation token".into());}
@@ -151,7 +171,7 @@ fn room_path(token:&str)->Res<String>{
 async fn list_rooms(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<Value>{
     main_only(&window)?;
     let a=account(&core,&id)?;let pwd=key(&id)?.get_password().map_err(|_|"Credential unavailable; add the account again")?;
-    request(&core,&a,&pwd,Method::GET,"ocs/v2.php/apps/spreed/api/v4/room",&[],None).await
+    let result=request(&core,&a,&pwd,Method::GET,"ocs/v2.php/apps/spreed/api/v4/room",&[],None).await?;cache::remember(&core,&id,None,&result,false);Ok(result)
 }
 #[tauri::command]
 async fn get_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,before:Option<u64>,mark_read:Option<bool>)->Res<Value>{
@@ -160,7 +180,7 @@ async fn get_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,
     let offset=before.unwrap_or(0).to_string();
     let mut q=vec![("lookIntoFuture","0"),("limit","50"),("setReadMarker",if before.is_some()||!mark_read.unwrap_or(false){"0"}else{"1"})];
     if before.is_some(){q.push(("lastKnownMessageId",&offset));}
-    request(&core,&a,&pwd,Method::GET,&room_path(&token)?,&q,None).await
+    let result=request(&core,&a,&pwd,Method::GET,&room_path(&token)?,&q,None).await?;if before.is_none(){cache::remember(&core,&id,Some(&token),&result,false);}Ok(result)
 }
 #[tauri::command]
 async fn send_message(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message:String,reply_to:Option<u64>)->Res<Value>{
@@ -236,6 +256,8 @@ async fn room_action(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,t
     main_only(&window)?;
     let (a,pwd)=credentials(&core,&id)?;let room=room_v4(&token)?;
     let (method,path,body)=match action.as_str(){
+      "archive"=>(Method::POST,format!("{room}/archive"),None),
+      "unarchive"=>(Method::DELETE,format!("{room}/archive"),None),
       "favorite"=>(Method::POST,format!("{room}/favorite"),None),
       "unfavorite"=>(Method::DELETE,format!("{room}/favorite"),None),
       "unread"=>(Method::DELETE,format!("{}/read",room_path(&token)?),None),
@@ -429,14 +451,15 @@ fn main(){
       startup::record("http-init");
       let http=Client::builder().redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(30)).user_agent(concat!("TalkDesktopRS/",env!("CARGO_PKG_VERSION"))).build()?;
-      app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory:directory.clone()});
+      app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory:directory.clone(),cache_lock:Mutex::new(())});
+      signaling::init(app.handle());
       viewer::init(app.handle());
       updater::init(app.handle());
       startup::record("desktop-init");
       desktop::init(app.handle(),&directory);
       startup::record("setup-complete");
       Ok(())
-    }).invoke_handler(tauri::generate_handler![features::create_poll,features::poll_action,features::mention_candidates,features::shared_items,features::history_search,features::messages_since,features::member_action,features::call_readiness,startup::ui_ready,app_version,quit_talk,accounts,add_account,begin_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,download_file,audio_file,upload_file,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
+    }).invoke_handler(tauri::generate_handler![features::thread_messages,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::shared_items,features::history_search,features::messages_since,features::member_action,features::call_readiness,startup::ui_ready,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,download_file,audio_file,upload_file,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
        .run(tauri::generate_context!());
     if result.is_err(){
         startup::record("startup-failed");

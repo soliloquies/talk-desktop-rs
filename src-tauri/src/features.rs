@@ -66,7 +66,7 @@ pub async fn messages_since(window:tauri::WebviewWindow,core:State<'_,Core>,id:S
     main_only(&window)?;
     if after==0{return Err("Invalid sync cursor".into());}
     let (a,pwd)=credentials(&core,&id)?;let cursor=after.to_string();
-    request(&core,&a,&pwd,Method::GET,&room_path(&token)?,&[("lookIntoFuture","1"),("lastKnownMessageId",&cursor),("timeout","2"),("limit","50"),("setReadMarker",if mark_read{"1"}else{"0"})],None).await
+    let result=request(&core,&a,&pwd,Method::GET,&room_path(&token)?,&[("lookIntoFuture","1"),("lastKnownMessageId",&cursor),("timeout","2"),("limit","50"),("setReadMarker",if mark_read{"1"}else{"0"})],None).await?;cache::remember(&core,&id,Some(&token),&result,true);Ok(result)
 }
 #[tauri::command]
 pub async fn member_action(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,attendee_id:u64,action:String)->Res<Value>{
@@ -88,4 +88,25 @@ pub async fn call_readiness(window:tauri::WebviewWindow,core:State<'_,Core>,id:S
 mod tests{
     use super::*;
     #[test]fn poll_routes(){assert!(poll_path("../bad",None).is_err());assert!(poll_path("abc",Some(0)).is_err());assert_eq!(poll_path("abc",Some(4)).unwrap(),"ocs/v2.php/apps/spreed/api/v1/poll/abc/4");}
+}
+
+#[tauri::command]
+pub async fn thread_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,thread_id:u64,before:Option<u64>)->Res<Value>{
+ main_only(&window)?;if thread_id==0{return Err("Invalid thread".into());}
+ let (a,pwd)=credentials(&core,&id)?;let thread=thread_id.to_string();let offset=before.unwrap_or(0).to_string();
+ let mut q=vec![("threadId",thread.as_str()),("lookIntoFuture","0"),("limit","50"),("setReadMarker","0")];if before.is_some(){q.push(("lastKnownMessageId",offset.as_str()));}
+ request(&core,&a,&pwd,Method::GET,&room_path(&token)?,&q,None).await
+}
+#[tauri::command]
+pub async fn thread_send(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message:String,thread_id:Option<u64>,title:Option<String>)->Res<Value>{
+ main_only(&window)?;if message.trim().is_empty()||message.len()>32000{return Err("Invalid message".into());}
+ let body=match(thread_id,title){(Some(i),None) if i>0=>json!({"message":message,"threadId":i}),(None,Some(t)) if !t.trim().is_empty()&&t.chars().count()<=255=>json!({"message":message,"threadTitle":t.trim()}),_=>return Err("Invalid thread".into())};
+ let (a,pwd)=credentials(&core,&id)?;request(&core,&a,&pwd,Method::POST,&room_path(&token)?,&[],Some(body)).await
+}
+#[tauri::command]
+pub async fn attendee_permissions(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,attendee_id:u64,method:String,permissions:u16)->Res<Value>{
+ main_only(&window)?;
+ if attendee_id==0||!matches!(method.as_str(),"add"|"remove"|"set")||permissions>511||(method=="set"&&permissions!=0){return Err("Invalid permission change".into());}
+ let (a,pwd)=credentials(&core,&id)?;
+ request(&core,&a,&pwd,Method::PUT,&format!("{}/attendees/permissions",room_v4(&token)?),&[],Some(json!({"attendeeId":attendee_id,"method":method,"permissions":permissions}))).await
 }

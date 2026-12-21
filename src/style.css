@@ -47,3 +47,9 @@
 .pendingSend .bubble{opacity:.72}
 .pendingSend .messageTime{color:var(--muted)}
 .pendingSend button{font-size:11px;padding:3px 7px;margin:4px 0 0 5px}
+
+/* A cached timeline is read-only; never expose server mutation controls offline. */
+[data-offline-room=true] .messageActions,[data-offline-room=true] .reactions,[data-offline-room=true] #headerActions,[data-offline-room=true] #infoPanel,[data-offline-room=true] #composer button:not(#sendButton),[data-offline-room=true] .attachmentCard button {pointer-events:none;opacity:.45;}
+[data-offline-room=true] .messageActions,[data-offline-room=true] .reactions,[data-offline-room=true] #headerActions,[data-offline-room=true] #infoPanel,[data-offline-room=true] #composer button:not(#sendButton),[data-offline-room=true] .attachmentCard button {visibility:hidden;}
+
+#typingStatus{font-size:12px;color:var(--accent);margin:2px 0 0;min-height:0}#typingStatus:empty{display:none}

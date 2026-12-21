@@ -6,11 +6,11 @@ $install = Join-Path $env:RUNNER_TEMP 'TalkRS-startup-test'
 $baseline = Join-Path $env:RUNNER_TEMP 'TalkRS-baseline'
 New-Item -ItemType Directory -Path $baseline -Force | Out-Null
 # Use a known published NSIS package rather than rebuilding old code with new dependencies.
-$oldExe = 'Talk.Desktop.RS_1.1.1_x64-setup.exe'
+$oldExe = 'Talk.Desktop.RS_1.3.1_x64-setup.exe'
 # GitHub normalizes spaces in the public asset name. Pin the published asset digest
 # independently of the legacy manifest's filename normalization.
-$oldSha256 = 'a421a75fb99049f18a50015074c549000fad2afc0f83097c37b3c8dfd979ba0d'
-gh release download v1.1.1 --repo soliloquies/talk-desktop-rs --dir $baseline --pattern $oldExe
+$oldSha256 = '076958702be7a180898318756691706c681c8d55ff787956ae37a6f12cdead57'
+gh release download v1.3.1 --repo soliloquies/talk-desktop-rs --dir $baseline --pattern $oldExe
 if ($LASTEXITCODE -ne 0) { throw 'Could not download baseline release' }
 if ((Get-FileHash (Join-Path $baseline $oldExe) -Algorithm SHA256).Hash -ne $oldSha256) { throw 'Baseline installer checksum mismatch' }
 function Invoke-Setup([string]$Path, [switch]$Upgrade) {

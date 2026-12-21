@@ -21,3 +21,5 @@ test("poll rich objects only accept a positive numeric ID",()=>{
  assert.equal(M.pollId({messageParameters:{poll:{type:"poll",id:"../../x"}}}),null);
  assert.equal(M.pollId({messageParameters:{poll:{type:"poll",id:"0"}}}),null);
 });
+
+test("archive filtering isolates archived conversations",()=>{const rows=[{token:"a",unreadMessages:1},{token:"b",isArchived:true,unreadMessages:2}];assert.deepEqual(M.visible(rows,"all","").map(x=>x.token),["a"]);assert.deepEqual(M.visible(rows,"archived","").map(x=>x.token),["b"]);});

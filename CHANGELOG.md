@@ -1,3 +1,10 @@
+## v1.4.0 — integrated developer preview (acceptance pending)
+- Split Login Flow preparation from detached default-browser dispatch; display both measured durations separately. Prepare after a stable HTTPS URL, open browser only on explicit click.
+- Native experimental HPB chat signaling, received typing indicators, privacy-aware outgoing typing, chat refresh hint, scope/reconnect and REST fallback. No force-replacement of existing sessions, no native media call.
+- Capability-gated thread creation, replies and history; archived conversation filter and archive/unarchive; per-attendee permission changes.
+- Encrypted account-bound offline snapshots, read-only fallback on network failure, cache clearing and purge on account removal; full sync on reconnect.
+- See docs/TEST-V1.4.0.md. Real-server and Windows acceptance are still required; no claim of complete official feature parity.
+
 ## v1.3.1 — desktop interaction corrective preview
 - Rust native background unread polling, independent of call detection and hidden WebView timers; red taskbar overlay (Windows), Dock badge (macOS), red tray icon marker and unread tooltip, notification and attention requests with mute/mention/focus/dedup rules.
 - Native notification preferences enabled by default for missing legacy field; test notification button. OS policies can suppress native popups/attention.
