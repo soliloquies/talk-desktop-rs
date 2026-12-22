@@ -38,3 +38,14 @@ test("read receipts require server marker and capability",()=>{
 });
 
 test("pagination accepts decreasing cursors and stops on invalid or repeated values",()=>{assert.equal(M.nextCursor(50,null),50);assert.equal(M.nextCursor(12,50),12);assert.equal(M.nextCursor(50,50),null);assert.equal(M.nextCursor(75,50),null);assert.equal(M.nextCursor(null,50),null);});
+
+test('date range follows local calendar and includes end day',()=>{
+ const r=M.dateBounds('2026-12-01','2026-12-02');
+ assert.ok(M.inRange({timestamp:r.fromTs},r));assert.ok(M.inRange({timestamp:r.untilTs-1},r));assert.equal(M.inRange({timestamp:r.untilTs},r),false);
+ assert.throws(()=>M.dateBounds('2026-12-03','2026-12-01'));assert.throws(()=>M.dateBounds('2026-02-30',''));
+});
+test('location coordinates are validated and map target is fixed',()=>{
+ const p=M.location({messageParameters:{object:{type:'geo-location',latitude:'0',longitude:'56.78',name:'Place'}}});
+ assert.deepEqual(p,{lat:0,lon:56.78,name:'Place'});assert.match(M.mapLink(p),/^https:\/\/www\.openstreetmap\.org\//);
+ assert.equal(M.location({messageParameters:{object:{type:'location',latitude:'91',longitude:'0'}}}),null);
+});

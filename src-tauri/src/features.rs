@@ -32,6 +32,43 @@ pub async fn mention_candidates(window:tauri::WebviewWindow,core:State<'_,Core>,
     let (a,pwd)=credentials(&core,&id)?;
     request(&core,&a,&pwd,Method::GET,&format!("{}/mentions",room_path(&token)?),&[("search",&search),("limit","20"),("includeStatus","true")],None).await
 }
+// One user-requested OSM raster tile, no prefetch, no credentials or chat data.
+// Only tile indices (not exact coordinates) are sent to the fixed map host.
+fn tile_position(lat:f64,lon:f64)->Res<(u32,u32,f64,f64)>{
+ if !lat.is_finite()||!lon.is_finite()||lat.abs()>85.05112878||lon.abs()>180.0{return Err("Location is outside map preview coverage".into());}
+ let n=8192.0;let rad=lat.to_radians();
+ let xf=((lon+180.0)/360.0*n).clamp(0.0,n-0.000001);
+ let yf=((1.0-rad.tan().asinh()/std::f64::consts::PI)/2.0*n).clamp(0.0,n-0.000001);
+ Ok((xf.floor() as u32,yf.floor() as u32,(xf.fract()*100.0),(yf.fract()*100.0)))
+}
+#[tauri::command]
+pub async fn map_preview(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,latitude:f64,longitude:f64)->Res<Value>{
+ main_only(&window)?;account(&core,&id)?;
+ let (x,y,px,py)=tile_position(latitude,longitude)?;
+ let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+ let cached=cache::map_tile_read(&core,&id,x,y);
+ if let Some(c)=cached.as_ref().filter(|c|c["expires"].as_u64().unwrap_or(0)>now){
+  if let Some(image)=c["image"].as_str().filter(|s|s.starts_with("data:image/png;base64,")){return Ok(json!({"image":image,"x":px,"y":py}));}
+ }
+ let mut req=core.http.get(format!("https://tile.openstreetmap.org/13/{x}/{y}.png"));
+ if let Some(c)=&cached{if let Some(v)=c["etag"].as_str(){req=req.header("If-None-Match",v);}if let Some(v)=c["modified"].as_str(){req=req.header("If-Modified-Since",v);}}
+ let response=req.send().await.map_err(|_|"Map preview unavailable")?;
+ let headers=response.headers();
+ let cc=headers.get("cache-control").and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
+ let no_store=cc.split(',').any(|v|v.trim()=="no-store");
+ let age=headers.get("age").and_then(|v|v.to_str().ok()).and_then(|v|v.parse::<u64>().ok()).unwrap_or(0);
+ let max_age=cc.split(',').find_map(|v|v.trim().strip_prefix("max-age=").and_then(|v|v.trim_matches('"').parse::<u64>().ok()));
+ let expires=if cc.split(',').any(|v|v.trim()=="no-cache"){now}else if let Some(a)=max_age{now.saturating_add(a.saturating_sub(age))}else if let Some(t)=headers.get("expires").and_then(|v|v.to_str().ok()).and_then(|v|httpdate::parse_http_date(v).ok()).and_then(|t|t.duration_since(std::time::UNIX_EPOCH).ok()){t.as_secs()}else{now+604800};
+ let etag=headers.get("etag").and_then(|v|v.to_str().ok()).map(str::to_string).or_else(||cached.as_ref().and_then(|c|c["etag"].as_str().map(str::to_string)));
+ let modified=headers.get("last-modified").and_then(|v|v.to_str().ok()).map(str::to_string).or_else(||cached.as_ref().and_then(|c|c["modified"].as_str().map(str::to_string)));
+ let image=if response.status()==StatusCode::NOT_MODIFIED{
+   cached.as_ref().and_then(|c|c["image"].as_str()).filter(|s|s.starts_with("data:image/png;base64,")).ok_or("Invalid cached map")?.to_string()
+ }else{let bytes=bounded_body(response,512*1024).await?;if raster_mime(&bytes)?!="image/png"{return Err("Invalid map image".into());}format!("data:image/png;base64,{}",STANDARD.encode(bytes))};
+ account(&core,&id)?;
+ let value=json!({"image":image,"expires":expires,"etag":etag,"modified":modified});
+ let _=cache::map_tile_write(&core,&id,x,y,if no_store{None}else{Some(&value)});
+ Ok(json!({"image":value["image"],"x":px,"y":py}))
+}
 #[tauri::command]
 pub async fn shared_items(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String)->Res<Value>{
     main_only(&window)?;
@@ -86,11 +123,16 @@ pub async fn shared_page(window:tauri::WebviewWindow,core:State<'_,Core>,id:Stri
     let (data,cursor)=request_with_cursor(&core,&a,&pwd,Method::GET,&format!("{}/share",room_path(&token)?),&q,None).await?;
     shared_result(data,cursor,before)
 }
+fn in_date_range(m:&Value,from:Option<u64>,until:Option<u64>)->bool{
+    if from.is_none()&&until.is_none(){return true;}
+    m["timestamp"].as_u64().is_some_and(|t|from.is_none_or(|a|t>=a)&&until.is_none_or(|b|t<b))
+}
 #[tauri::command]
-pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,search:String,before:Option<u64>)->Res<Value>{
+pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,search:String,before:Option<u64>,from_ts:Option<u64>,until_ts:Option<u64>)->Res<Value>{
     main_only(&window)?;
     let needle=search.trim().to_lowercase();
-    if needle.is_empty()||needle.chars().count()>200{return Err("Enter a search term (up to 200 characters)".into());}
+    if needle.chars().count()>200||(needle.is_empty()&&from_ts.is_none()&&until_ts.is_none()){return Err("Enter a search term or date range".into());}
+    if from_ts.zip(until_ts).is_some_and(|(a,b)|a>=b){return Err("Invalid date range".into());}
     let (a,pwd)=credentials(&core,&id)?;let path=room_path(&token)?;
     let mut cursor=before;let mut matches=Vec::new();let mut scanned=0;let mut seen=std::collections::HashSet::new();
     for _ in 0..5 {
@@ -101,9 +143,11 @@ pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:S
         let rows=page.as_array().ok_or("Unexpected message response")?;
         for m in rows {
             let Some(mid)=m["id"].as_u64() else{continue;};if cursor.is_some_and(|c|mid>=c)||!seen.insert(mid){continue;}scanned+=1;
-            if m["message"].as_str().unwrap_or("").to_lowercase().contains(&needle)||m["messageParameters"].as_object().is_some_and(|p|p.values().any(|v|v["name"].as_str().unwrap_or("").to_lowercase().contains(&needle))){matches.push(m.clone());}
+            if in_date_range(m,from_ts,until_ts)&&(needle.is_empty()||m["message"].as_str().unwrap_or("").to_lowercase().contains(&needle)||m["messageParameters"].as_object().is_some_and(|p|p.values().any(|v|v["name"].as_str().unwrap_or("").to_lowercase().contains(&needle)))){matches.push(m.clone());}
         }
-        cursor=older_cursor(rows,header,cursor);
+        let next=older_cursor(rows,header,cursor);
+        if !rows.is_empty()&&next.is_none(){return Err("History cursor did not advance; retry".into());}
+        cursor=next;
         if cursor.is_none(){break;}
     }
     Ok(json!({"matches":matches,"scanned":scanned,"next":cursor,"truncated":cursor.is_some()}))
@@ -151,6 +195,14 @@ mod tests{
         assert_eq!(older_cursor(&rows,Some(100),Some(100)),Some(91));
         assert_eq!(older_cursor(&rows,None,Some(91)),None);
         assert_eq!(older_cursor(&[],Some(50),Some(100)),None);
+    }
+    #[test]fn valid_map_tile(){let (x,y,px,py)=tile_position(0.0,0.0).unwrap();assert_eq!((x,y),(4096,4096));assert_eq!((px,py),(0.0,0.0));assert!(tile_position(91.0,0.0).is_err());assert!(tile_position(0.0,f64::NAN).is_err());}
+    #[test]fn date_range_inclusive_start_exclusive_end(){
+        assert!(in_date_range(&json!({"timestamp":100}),Some(100),Some(200)));
+        assert!(!in_date_range(&json!({"timestamp":200}),Some(100),Some(200)));
+        assert!(!in_date_range(&json!({"timestamp":99}),Some(100),None));
+        assert!(!in_date_range(&json!({}),Some(100),None));
+        assert!(in_date_range(&json!({}),None,None));
     }
     #[test]fn shared_message_id_map_contract(){
         let data=json!({"99":{"id":99,"message":"{file}"},"101":{"id":101,"message":"{file}"},"100":{"id":100,"message":"{file}"}});

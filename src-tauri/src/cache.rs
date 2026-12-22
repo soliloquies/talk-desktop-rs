@@ -62,8 +62,35 @@ pub fn remember(core:&Core,id:&str,token:Option<&str>,result:&Value,incremental:
  }
  let _=save(core,id,&mut s);
 }
+// Map tiles are public raster data, but viewed areas may be private; store
+// separately per account, encrypted with the existing account cache key.
+fn tile_dir(core:&Core,id:&str)->Res<PathBuf>{Uuid::parse_str(id).map_err(|_|"Invalid account ID")?;Ok(core.directory.join("map-tiles").join(id))}
+pub fn map_tile_read(core:&Core,id:&str,x:u32,y:u32)->Option<Value>{
+ let _g=core.cache_lock.lock().ok()?;account(core,id).ok()?;
+ let path=tile_dir(core,id).ok()?.join(format!("13-{x}-{y}.bin"));
+ if fs::metadata(&path).ok()?.len()>800*1024{return None;}
+ let plain=decrypt(&cipher(id,false).ok()?,id,&fs::read(path).ok()?).ok()?;
+ serde_json::from_slice(&plain).ok()
+}
+pub fn map_tile_write(core:&Core,id:&str,x:u32,y:u32,value:Option<&Value>)->Res<()>{
+ let _g=core.cache_lock.lock().map_err(|_|"Cache unavailable")?;account(core,id)?;
+ let dir=tile_dir(core,id)?;let path=dir.join(format!("13-{x}-{y}.bin"));
+ if let Some(value)=value{
+  let plain=serde_json::to_vec(value).map_err(|_|"Cache unavailable")?;
+  if plain.len()>700*1024{return Err("Map tile too large".into());}
+  fs::create_dir_all(&dir).map_err(|_|"Cache unavailable")?;
+  let tmp=path.with_extension("tmp");fs::write(&tmp,encrypt(&cipher(id,true)?,id,&plain)?).map_err(|_|"Cache unavailable")?;
+  if path.exists(){fs::remove_file(&path).map_err(|_|"Cache unavailable")?;}
+  fs::rename(&tmp,&path).map_err(|_|"Cache unavailable")?;
+  let mut files:Vec<_>=fs::read_dir(&dir).map_err(|_|"Cache unavailable")?.filter_map(Result::ok).filter(|e|e.path().extension().is_some_and(|x|x=="bin")).collect();
+  files.sort_by_key(|e|e.metadata().and_then(|m|m.modified()).ok());
+  let excess=files.len().saturating_sub(256);for entry in files.into_iter().take(excess){let _=fs::remove_file(entry.path());}
+ }else if path.exists(){fs::remove_file(path).map_err(|_|"Cache unavailable")?;}
+ Ok(())
+}
 pub fn purge(core:&Core,id:&str)->Res<()>{
  let _g=core.cache_lock.lock().map_err(|_|"Cache unavailable")?;let p=path(core,id)?;
+ let tiles=tile_dir(core,id)?;match fs::remove_dir_all(tiles){Ok(())=>{},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},Err(_)=>return Err("Map cache deletion failed".into())}
  for f in [p.with_extension("tmp"),p]{match fs::remove_file(f){Ok(())=>{},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},Err(_)=>return Err("Cache deletion failed".into())}}
  match vault(id)?.delete_credential(){Ok(())|Err(keyring::Error::NoEntry)=>Ok(()),Err(_)=>Err("Cache key deletion failed".into())}
 }
@@ -79,3 +106,4 @@ pub fn cached_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String
 pub fn clear_cache(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<()>{main_only(&window)?;account(&core,&id)?;purge(&core,&id)}
 #[cfg(test)]
 mod tests{use super::*;#[test]fn account_binding_and_tamper(){let c=Aes256Gcm::new_from_slice(&[7;32]).unwrap();let mut b=encrypt(&c,"a",b"hello").unwrap();assert_eq!(decrypt(&c,"a",&b).unwrap(),b"hello");assert!(decrypt(&c,"b",&b).is_err());let i=b.len()-1;b[i]^=1;assert!(decrypt(&c,"a",&b).is_err());}}
+

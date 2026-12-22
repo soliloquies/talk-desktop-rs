@@ -1,3 +1,12 @@
+## v1.4.6 — History filters, shared navigation, map and attachment previews
+
+- Keep latest messages visible on conversation entry and send, including delayed image sizes; preserve manually selected history and scroll anchors during rendering.
+- Search a conversation by keyword and/or inclusive local-calendar dates, or all available history. Continue in bounded batches with pause/resume and explicit completion.
+- Shared category search by names/text and dates scans server pages; media/file rows offer right-click and keyboard-accessible Show in chat navigation.
+- Shared locations use validated rich-object coordinates, explicit on-demand OpenStreetMap tile preview with attribution and browser map link. No location requests on list opening; encrypted account-scoped tile cache, retention limits and purge.
+- Local clipboard/drop/file picker image and video thumbnails before sending, with supported-codec fallback and object URL cleanup. Existing 20 MiB upload limit retained.
+- Regression tests cover filtering, location bounds, message navigation, map preview and draft media. Real Windows/macOS and server acceptance still required.
+
 ## v1.4.5 — Fix shared history API response parsing
 
 - Normalize Talk's message-ID keyed `/share` response, as well as array responses, into chronological pages; the overview uses a different response shape.

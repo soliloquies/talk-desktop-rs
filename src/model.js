@@ -11,5 +11,13 @@
  const threadRoot=m=>{const id=Number(m?.threadId||m?.id);return Number.isSafeInteger(id)&&id>0&&((m?.isThread===true&&(String(m.threadTitle||"").trim()||Number(m.threadReplies)>0))||(!m?.isThread&&m?.metaData?.threadId===id&&String(m?.metaData?.threadTitle||"").trim()))?id:null;};
  const receipt=(m,r,capable)=>{if(!capable||!r)return "sent";const marker=Number(r.lastCommonReadMessage);return Number.isSafeInteger(marker)&&marker>0&&Number(m.id)>0&&Number(m.id)<=marker?"read":"sent";};
  const nextCursor=(value,before)=>{const id=Number(value);return Number.isSafeInteger(id)&&id>0&&(before==null||id<before)?id:null;};
- const api={nextCursor,threadRoot,receipt,pollId,text,files,preview,isSystem,own,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
+ // Local calendar dates; the end date includes the whole local day, including DST.
+ const dateBounds=(from,to)=>{
+  const parse=(v,end)=>{if(!v)return null;if(!/^\d{4}-\d{2}-\d{2}$/.test(v))throw Error("Invalid date");const [y,m,d]=v.split("-").map(Number),date=new Date(y,m-1,d);if(date.getFullYear()!==y||date.getMonth()!==m-1||date.getDate()!==d||y<1970)throw Error("Invalid date");if(end)date.setDate(date.getDate()+1);return Math.floor(date.getTime()/1000);};
+  const fromTs=parse(from,false),untilTs=parse(to,true);if(fromTs!==null&&untilTs!==null&&fromTs>=untilTs)throw Error("Start date must not be after end date");return {fromTs,untilTs};
+ };
+ const inRange=(m,r)=>{if(r.fromTs==null&&r.untilTs==null)return true;const t=Number(m?.timestamp);return Number.isFinite(t)&&t>0&&(r.fromTs==null||t>=r.fromTs)&&(r.untilTs==null||t<r.untilTs);};
+ const location=m=>{for(const v of Object.values(m?.messageParameters||{})){if(v?.type!=="geo-location"&&v?.type!=="location")continue;const a=v.latitude,b=v.longitude;if(!["number","string"].includes(typeof a)||!["number","string"].includes(typeof b)||String(a).trim()===""||String(b).trim()==="")continue;const lat=Number(a),lon=Number(b);if(Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180)return {lat,lon,name:String(v.name||"Location")};}return null;};
+ const mapLink=p=>"https://www.openstreetmap.org/?mlat="+p.lat+"&mlon="+p.lon+"#map=18/"+p.lat+"/"+p.lon;
+ const api={dateBounds,inRange,location,mapLink,nextCursor,threadRoot,receipt,pollId,text,files,preview,isSystem,own,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
 })(typeof window!=="undefined"?window:globalThis);
