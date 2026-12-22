@@ -45,6 +45,38 @@ pub(super) fn older_cursor(rows:&[Value],header:Option<u64>,before:Option<u64>)-
     let valid=|id:u64|id>0&&before.is_none_or(|b|id<b);
     header.filter(|id|valid(*id)).or_else(||rows.iter().filter_map(|m|m["id"].as_u64()).filter(|id|valid(*id)).min())
 }
+// The overview uses lists grouped by type, but /share returns an object
+// keyed by message ID (PHP associative array). Empty results can be [] or {}.
+// JSON object key order is not chronological; sort numerically before display.
+fn shared_rows(data:Value)->Res<Vec<Value>>{
+    let mut rows=match data{
+        Value::Array(rows)=>rows,
+        Value::Object(map)=>{
+            let mut rows=Vec::with_capacity(map.len());
+            for (key,row) in map{
+                let id=key.parse::<u64>().ok().filter(|id|*id>0);
+                if id.is_none()||id!=row["id"].as_u64(){return Err("Invalid shared message ID map".into());}
+                rows.push(row);
+            }
+            rows
+        },
+        _=>return Err("Unexpected shared items response (expected message ID map or list)".into())
+    };
+    if rows.iter().any(|m|!m["id"].as_u64().is_some_and(|id|id>0)){return Err("Invalid shared message ID".into());}
+    rows.sort_by_key(|m|std::cmp::Reverse(m["id"].as_u64().unwrap_or(0)));
+    rows.dedup_by_key(|m|m["id"].as_u64());
+    Ok(rows)
+}
+fn shared_result(data:Value,header:Option<u64>,before:Option<u64>)->Res<Value>{
+    let mut rows=shared_rows(data)?;
+    // Only advance on genuinely older IDs. A repeated or non-progressing
+    // page must not masquerade as the end of available history.
+    let nonempty=!rows.is_empty();
+    rows.retain(|m|before.is_none_or(|b|m["id"].as_u64().is_some_and(|id|id<b)));
+    if nonempty&&rows.is_empty(){return Err("Shared history cursor did not advance; retry".into());}
+    let next=older_cursor(&rows,header,before);
+    Ok(json!({"items":rows,"next":next}))
+}
 #[tauri::command]
 pub async fn shared_page(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,object_type:String,before:Option<u64>)->Res<Value>{
     main_only(&window)?;
@@ -52,9 +84,7 @@ pub async fn shared_page(window:tauri::WebviewWindow,core:State<'_,Core>,id:Stri
     let (a,pwd)=credentials(&core,&id)?;let offset=before.unwrap_or(0).to_string();
     let mut q=vec![("objectType",object_type.as_str()),("limit","30")];if before.is_some(){q.push(("lastKnownMessageId",offset.as_str()));}
     let (data,cursor)=request_with_cursor(&core,&a,&pwd,Method::GET,&format!("{}/share",room_path(&token)?),&q,None).await?;
-    let rows=data.as_array().ok_or("Unexpected shared items response")?;
-    let next=older_cursor(rows,cursor,before);
-    Ok(json!({"items":data,"next":next}))
+    shared_result(data,cursor,before)
 }
 #[tauri::command]
 pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,search:String,before:Option<u64>)->Res<Value>{
@@ -121,6 +151,33 @@ mod tests{
         assert_eq!(older_cursor(&rows,Some(100),Some(100)),Some(91));
         assert_eq!(older_cursor(&rows,None,Some(91)),None);
         assert_eq!(older_cursor(&[],Some(50),Some(100)),None);
+    }
+    #[test]fn shared_message_id_map_contract(){
+        let data=json!({"99":{"id":99,"message":"{file}"},"101":{"id":101,"message":"{file}"},"100":{"id":100,"message":"{file}"}});
+        let page=shared_result(data,Some(99),None).unwrap();
+        assert_eq!(page["items"].as_array().unwrap().iter().map(|m|m["id"].as_u64().unwrap()).collect::<Vec<_>>(),vec![101,100,99]);
+        assert_eq!(page["next"],99);
+        assert_eq!(shared_result(json!([{"id":4},{"id":6}]),None,None).unwrap()["next"],4);
+        for empty in [json!({}),json!([])]{assert_eq!(shared_result(empty,None,Some(4)).unwrap(),json!({"items":[],"next":null}));}
+        assert!(shared_result(json!({"error":"bad"}),None,None).is_err());
+        assert!(shared_result(json!({"4":{"id":5}}),None,None).is_err());
+        assert!(shared_result(json!({"4":{"id":4}}),Some(4),Some(4)).is_err());
+    }
+    #[test]fn shared_history_over_one_hundred_messages(){
+        let mut before=None;
+        let mut seen=std::collections::HashSet::new();
+        for page in 0..5u64{
+            let high=200-page*25;
+            let mut map=serde_json::Map::new();
+            for id in (high-24)..=high{map.insert(id.to_string(),json!({"id":id,"message":"{file}","messageParameters":{"file":{"type":"file","id":id.to_string(),"name":"photo.jpg"}}}));}
+            // Short pages still have more history. Test the missing-header fallback too.
+            let result=shared_result(Value::Object(map),if page%2==0{Some(high-24)}else{None},before).unwrap();
+            for row in result["items"].as_array().unwrap(){assert!(seen.insert(row["id"].as_u64().unwrap()));}
+            before=result["next"].as_u64();
+            assert_eq!(before,Some(high-24));
+        }
+        assert_eq!(seen.len(),125);
+        assert_eq!(shared_result(json!([]),None,before).unwrap()["next"],Value::Null);
     }
     #[test]fn poll_routes(){assert!(poll_path("../bad",None).is_err());assert!(poll_path("abc",Some(0)).is_err());assert_eq!(poll_path("abc",Some(4)).unwrap(),"ocs/v2.php/apps/spreed/api/v1/poll/abc/4");}
 }

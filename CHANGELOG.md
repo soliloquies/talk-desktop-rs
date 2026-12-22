@@ -1,3 +1,10 @@
+## v1.4.5 — Fix shared history API response parsing
+
+- Normalize Talk's message-ID keyed `/share` response, as well as array responses, into chronological pages; the overview uses a different response shape.
+- Validate message IDs, preserve retryable errors, and continue through short pages until the server returns empty history.
+- Regression coverage for numeric key ordering, malformed maps, repeated cursors, and 125 distinct historical messages.
+- Windows and macOS real-server acceptance remains required.
+
 ## v1.4.4 — Full available history navigation
 
 - Shared media/files/voice and other categories continue until server history is exhausted. Respect server cursor and fall back to descending message IDs when headers are unavailable; short pages are not the end.
