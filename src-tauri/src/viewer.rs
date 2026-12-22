@@ -36,7 +36,7 @@ pub async fn viewer_image(window:tauri::WebviewWindow,core:State<'_,Core>,origin
     let v=view(&window)?;
     if original{return fetch_original(&core,&v.id,v.file_id).await;}
     let (a,pwd)=credentials(&core,&v.id)?;
-    let response=core.http.get(endpoint(&a,"index.php/core/preview")?).basic_auth(&a.username,Some(pwd)).header("OCS-APIRequest","true")
+    let response=core.http.get(endpoint(&a,"index.php/core/preview")?).basic_auth(&a.username,Some(pwd.as_str())).header("OCS-APIRequest","true")
        .query(&[("fileId",v.file_id.to_string()),("x","640".into()),("y","400".into()),("a","true".into())]).send().await.map_err(|_|"Thumbnail unavailable")?;
     raster_data(response,2*1024*1024).await
 }
@@ -47,3 +47,4 @@ pub fn viewer_file(window:tauri::WebviewWindow,core:State<'_,Core>)->Res<()>{
 }
 #[tauri::command]
 pub fn viewer_close(window:tauri::WebviewWindow)->Res<()>{view(&window)?;window.close().map_err(|_|"Cannot close image".into())}
+

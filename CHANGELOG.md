@@ -1,3 +1,10 @@
+## v1.4.10 — Reduce repeated credential vault prompts
+
+- Cache each account password and offline encryption key in Rust process memory only; retain the existing OS vault service, account identifiers and encrypted file formats.
+- Serialize cold vault lookups and share successful results between foreground, background, signaling and viewer requests. Failed lookups do not trigger repeated prompts during this process session; quit and reopen to retry.
+- Evict and zeroize cached secrets on account removal, cache clearing and explicit quit; do not persist them outside the existing OS vault. In-flight network requests can still complete.
+- Add mocked concurrency, isolation, failed-access and shutdown tests. macOS developer builds remain ad-hoc signed; upgrading may require new per-item Keychain authorization. Developer ID and notarization require separate credentials and real-device validation.
+
 ## v1.4.9 — Calendar and search workflow polish
 
 - Shared and message history use a consistent in-app calendar with local-date range presets, month/year navigation, direct date entry, selected-range highlighting and keyboard dismissal.

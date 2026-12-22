@@ -1,6 +1,6 @@
 [package]
 name = "talk-desktop-rs"
-version = "1.4.9"
+version = "1.4.10"
 edition = "2021"
 
 [build-dependencies]
@@ -20,6 +20,7 @@ roxmltree = "0.20"
 tauri-plugin-notification = "2"
 tauri-plugin-updater = "2"
 aes-gcm = "0.10"
+zeroize = "1.8"
 tokio = { version = "1", features = ["time", "sync", "macros", "net"] }
 tokio-tungstenite = { version = "0.26", features = ["rustls-tls-native-roots"] }
 futures-util = "0.3"

@@ -9,14 +9,22 @@ struct Snapshot { rooms:Option<Entry>, messages:HashMap<String,Entry> }
 pub struct Entry { at:u64,data:Value }
 fn now()->u64{SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()}
 fn path(core:&Core,id:&str)->Res<PathBuf>{Uuid::parse_str(id).map_err(|_|"Invalid account ID")?;Ok(core.directory.join("offline").join(format!("{id}.bin")))}
-fn vault(id:&str)->Res<keyring::Entry>{key(&format!("cache:{id}"))}
-fn cipher(id:&str,create:bool)->Res<Aes256Gcm>{
- let e=vault(id)?;
- let bytes=match e.get_password(){
-  Ok(s)=>STANDARD.decode(s).map_err(|_|"Invalid cache key")?,
-  Err(keyring::Error::NoEntry) if create=>{let mut b=[0u8;32];OsRng.fill_bytes(&mut b);e.set_password(&STANDARD.encode(b)).map_err(|_|"Cache key unavailable")?;b.to_vec()},
-  _=>return Err("Cache key unavailable".into())
- };Aes256Gcm::new_from_slice(&bytes).map_err(|_|"Invalid cache key".into())
+fn cipher(core:&Core,id:&str,create:bool)->Res<Aes256Gcm>{
+ let entry_id=format!("cache:{id}");
+ let encoded=core.vault.get_or_load(&entry_id,||{
+  let e=key(&entry_id)?;
+  match e.get_password(){
+   Ok(s)=>Ok(zeroize::Zeroizing::new(s)),
+   Err(keyring::Error::NoEntry) if create=>{
+    let mut b=zeroize::Zeroizing::new([0u8;32]);OsRng.fill_bytes(&mut *b);
+    let encoded=zeroize::Zeroizing::new(STANDARD.encode(&*b));
+    e.set_password(encoded.as_str()).map_err(|_|"Cache key unavailable")?;Ok(encoded)
+   },
+   _=>Err("Cache key unavailable; quit and reopen Talk to retry vault access".into())
+  }
+ })?;
+ let bytes=zeroize::Zeroizing::new(STANDARD.decode(encoded.as_str()).map_err(|_|"Invalid cache key")?);
+ Aes256Gcm::new_from_slice(&bytes).map_err(|_|"Invalid cache key".into())
 }
 fn encrypt(c:&Aes256Gcm,id:&str,plain:&[u8])->Res<Vec<u8>>{
  let mut n=[0u8;12];OsRng.fill_bytes(&mut n);
@@ -31,14 +39,14 @@ fn load(core:&Core,id:&str)->Res<Snapshot>{
  let p=path(core,id)?;
  match fs::metadata(&p){
   Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(Snapshot::default()),
-  Ok(m) if m.len()<=LIMIT as u64+64=>{let b=fs::read(p).map_err(|_|"Cache unavailable")?;let plain=decrypt(&cipher(id,false)?,id,&b)?;serde_json::from_slice(&plain).map_err(|_|"Invalid cache".into())},
+  Ok(m) if m.len()<=LIMIT as u64+64=>{let b=fs::read(p).map_err(|_|"Cache unavailable")?;let plain=decrypt(&cipher(core,id,false)?,id,&b)?;serde_json::from_slice(&plain).map_err(|_|"Invalid cache".into())},
   _=>Err("Cache unavailable".into())
  }
 }
 fn save(core:&Core,id:&str,s:&mut Snapshot)->Res<()>{
  while s.messages.len()>20 {let k=s.messages.iter().min_by_key(|(_,v)|v.at).map(|(k,_)|k.clone()).ok_or("Cache unavailable")?;s.messages.remove(&k);}
  let plain=loop{let p=serde_json::to_vec(s).map_err(|_|"Invalid cache")?;if p.len()<=LIMIT{break p;}let k=s.messages.iter().min_by_key(|(_,v)|v.at).map(|(k,_)|k.clone()).ok_or("Cache exceeds limit")?;s.messages.remove(&k);};
- let p=path(core,id)?;let bytes=encrypt(&cipher(id,true)?,id,&plain)?;
+ let p=path(core,id)?;let bytes=encrypt(&cipher(core,id,true)?,id,&plain)?;
  fs::create_dir_all(p.parent().ok_or("Invalid cache directory")?).map_err(|_|"Cache directory unavailable")?;
  let tmp=p.with_extension("tmp");fs::write(&tmp,bytes).map_err(|_|"Cache write failed")?;fs::rename(&tmp,&p).map_err(|_|"Cache replacement failed".into())
 }
@@ -77,7 +85,7 @@ pub fn map_tile_read(core:&Core,id:&str,x:u32,y:u32)->Option<Value>{
  let _g=core.cache_lock.lock().ok()?;account(core,id).ok()?;
  let path=tile_dir(core,id).ok()?.join(format!("13-{x}-{y}.bin"));
  if fs::metadata(&path).ok()?.len()>800*1024{return None;}
- let plain=decrypt(&cipher(id,false).ok()?,id,&fs::read(path).ok()?).ok()?;
+ let plain=decrypt(&cipher(core,id,false).ok()?,id,&fs::read(path).ok()?).ok()?;
  serde_json::from_slice(&plain).ok()
 }
 pub fn map_tile_write(core:&Core,id:&str,x:u32,y:u32,value:Option<&Value>)->Res<()>{
@@ -87,7 +95,7 @@ pub fn map_tile_write(core:&Core,id:&str,x:u32,y:u32,value:Option<&Value>)->Res<
   let plain=serde_json::to_vec(value).map_err(|_|"Cache unavailable")?;
   if plain.len()>700*1024{return Err("Map tile too large".into());}
   fs::create_dir_all(&dir).map_err(|_|"Cache unavailable")?;
-  let tmp=path.with_extension("tmp");fs::write(&tmp,encrypt(&cipher(id,true)?,id,&plain)?).map_err(|_|"Cache unavailable")?;
+  let tmp=path.with_extension("tmp");fs::write(&tmp,encrypt(&cipher(core,id,true)?,id,&plain)?).map_err(|_|"Cache unavailable")?;
   if path.exists(){fs::remove_file(&path).map_err(|_|"Cache unavailable")?;}
   fs::rename(&tmp,&path).map_err(|_|"Cache unavailable")?;
   let mut files:Vec<_>=fs::read_dir(&dir).map_err(|_|"Cache unavailable")?.filter_map(Result::ok).filter(|e|e.path().extension().is_some_and(|x|x=="bin")).collect();
@@ -98,9 +106,10 @@ pub fn map_tile_write(core:&Core,id:&str,x:u32,y:u32,value:Option<&Value>)->Res<
 }
 pub fn purge(core:&Core,id:&str)->Res<()>{
  let _g=core.cache_lock.lock().map_err(|_|"Cache unavailable")?;let p=path(core,id)?;
+ core.vault.evict(&format!("cache:{id}"))?;
  let tiles=tile_dir(core,id)?;match fs::remove_dir_all(tiles){Ok(())=>{},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},Err(_)=>return Err("Map cache deletion failed".into())}
  for f in [p.with_extension("tmp"),p]{match fs::remove_file(f){Ok(())=>{},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},Err(_)=>return Err("Cache deletion failed".into())}}
- match vault(id)?.delete_credential(){Ok(())|Err(keyring::Error::NoEntry)=>Ok(()),Err(_)=>Err("Cache key deletion failed".into())}
+ core.vault.delete(&format!("cache:{id}")).map_err(|_|"Cache key deletion failed".into())
 }
 #[tauri::command]
 pub fn cached_rooms(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<Option<Entry>>{

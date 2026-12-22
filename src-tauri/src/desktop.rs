@@ -41,7 +41,7 @@ fn build_tray(app:&tauri::AppHandle)->tauri::Result<()> {
  let quit=MenuItem::with_id(app,"quit","Quit Talk",true,None::<&str>)?;
  let menu=Menu::with_items(app,&[&show,&quit])?;
  let mut tray=TrayIconBuilder::with_id("talk-tray").tooltip("Talk Desktop RS").menu(&menu).show_menu_on_left_click(false)
-    .on_menu_event(|app,event|match event.id().as_ref(){"show"=>restore(app),"quit"=>app.exit(0),_=>{}})
+    .on_menu_event(|app,event|match event.id().as_ref(){"show"=>restore(app),"quit"=>{app.state::<Core>().vault.shutdown();app.exit(0)},_=>{}})
     .on_tray_icon_event(|tray,event|{if matches!(event,TrayIconEvent::Click{button:MouseButton::Left,button_state:MouseButtonState::Up,..}){restore(tray.app_handle());}});
  if let Some(icon)=app.default_window_icon(){tray=tray.icon(icon.clone());}
  tray.build(app)?;
@@ -127,7 +127,7 @@ async fn poll(app:&tauri::AppHandle){
  let desktop=app.state::<Desktop>();let core=app.state::<Core>();let accounts=core.accounts.lock().map(|a|a.clone()).unwrap_or_default();
  let mut jobs=Vec::new();
  for a in accounts{let app=app.clone();jobs.push(tauri::async_runtime::spawn(async move{
-   let core=app.state::<Core>();let Ok(pwd)=key(&a.id).and_then(|k|k.get_password().map_err(|_|"Vault unavailable".into()))else{return;};
+   let core=app.state::<Core>();let Ok((a,pwd))=credentials(&core,&a.id)else{return;};
    let result=tokio::time::timeout(Duration::from_secs(5),request(&core,&a,&pwd,Method::GET,"ocs/v2.php/apps/spreed/api/v4/room",&[],None)).await;
    let Ok(Ok(data))=result else{return;};let Some(rooms)=data.as_array()else{return;};
    if account(&core,&a.id).is_err(){return;}
@@ -218,3 +218,4 @@ mod tests{
  let muted=serde_json::json!({"token":"muted","hasCall":true,"notificationCalls":0});assert_eq!(reconcile(&mut c,&a,&[muted]),0);assert!(c.alerts.is_empty());
  }
 }
+

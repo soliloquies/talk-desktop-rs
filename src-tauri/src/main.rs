@@ -10,6 +10,7 @@ mod updater;
 mod startup;
 mod features;
 mod cache;
+mod vault;
 mod signaling;
 use uuid::Uuid;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -20,7 +21,7 @@ type Res<T> = Result<T, String>;
 #[derive(Clone, Serialize, Deserialize)]
 struct Account { id: String, server: String, username: String }
 struct Pending { server: String, endpoint: Url, token: String, login: Url, started: Instant, launched: bool }
-struct Core { http: Client, accounts: Mutex<Vec<Account>>, pending: Mutex<HashMap<String, Pending>>, directory: PathBuf, cache_lock:Mutex<()> }
+struct Core { http: Client, accounts: Mutex<Vec<Account>>, pending: Mutex<HashMap<String, Pending>>, directory: PathBuf, cache_lock:Mutex<()>, vault:vault::Vault }
 
 
 fn main_only(window:&tauri::WebviewWindow)->Res<()> {
@@ -79,9 +80,9 @@ async fn save_account(core:&Core,server:&str,username:&str,password:&str)->Res<A
     if !rooms.is_array(){return Err("Talk conversation API is unavailable".into());}
     let mut accounts=core.accounts.lock().map_err(|_|"State unavailable")?;
     if accounts.iter().any(|x|x.server==a.server && x.username==a.username){return Err("This account is already added; remove it first to reauthorize".into());}
-    key(&a.id)?.set_password(password).map_err(|_|"Cannot save the app password in the OS credential vault")?;
+    core.vault.store(&a.id,password)?;
     accounts.push(a.clone());
-    if let Err(e)=persist(core,&accounts){accounts.pop();let _=key(&a.id).and_then(|k|k.delete_credential().map_err(|_|"Vault cleanup failed".into()));return Err(e);}
+    if let Err(e)=persist(core,&accounts){accounts.pop();let _=core.vault.delete(&a.id);return Err(e);}
     Ok(a)
 }
 #[tauri::command]
@@ -164,7 +165,7 @@ fn remove_account(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Re
     signaling::forget(window.app_handle(),&id);
     let mut a=core.accounts.lock().map_err(|_|"State unavailable")?;
     let mut next=a.clone();next.retain(|x|x.id!=id);
-    match key(&id)?.delete_credential(){Ok(())|Err(keyring::Error::NoEntry)=>{},Err(_)=>return Err("Could not delete stored credentials".into())}
+    core.vault.delete(&id)?;
     persist(&core,&next)?;*a=next;drop(a);cache::purge(&core,&id)
 }
 fn room_path(token:&str)->Res<String>{
@@ -174,13 +175,13 @@ fn room_path(token:&str)->Res<String>{
 #[tauri::command]
 async fn list_rooms(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<Value>{
     main_only(&window)?;
-    let a=account(&core,&id)?;let pwd=key(&id)?.get_password().map_err(|_|"Credential unavailable; add the account again")?;
+    let (a,pwd)=credentials(&core,&id)?;
     let result=request(&core,&a,&pwd,Method::GET,"ocs/v2.php/apps/spreed/api/v4/room",&[],None).await?;cache::remember(&core,&id,None,&result,false);Ok(result)
 }
 #[tauri::command]
 async fn get_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,before:Option<u64>,mark_read:Option<bool>)->Res<Value>{
     main_only(&window)?;
-    let a=account(&core,&id)?;let pwd=key(&id)?.get_password().map_err(|_|"Credential unavailable")?;
+    let (a,pwd)=credentials(&core,&id)?;
     let offset=before.unwrap_or(0).to_string();
     let mut q=vec![("lookIntoFuture","0"),("limit","50"),("setReadMarker",if before.is_some()||!mark_read.unwrap_or(false){"0"}else{"1"})];
     if before.is_some(){q.push(("lastKnownMessageId",&offset));}
@@ -192,7 +193,7 @@ async fn get_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,
 async fn send_message(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message:String,reply_to:Option<u64>,reference_id:Option<String>)->Res<Value>{
     main_only(&window)?;
     if message.trim().is_empty()||message.len()>32000{return Err("Message is empty or too large".into());}
-    let a=account(&core,&id)?;let pwd=key(&id)?.get_password().map_err(|_|"Credential unavailable")?;
+    let (a,pwd)=credentials(&core,&id)?;
     let mut body=serde_json::json!({"message":message}); if let Some(reply)=reply_to {body["replyTo"]=serde_json::json!(reply);}
     if let Some(r)=reference_id{if r.len()!=64||!r.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid message reference".into());}body["referenceId"]=serde_json::json!(r);}
     request(&core,&a,&pwd,Method::POST,&room_path(&token)?,&[],Some(body)).await
@@ -233,8 +234,12 @@ async fn open_workspace(window:tauri::WebviewWindow,core:State<'_,Core>,id:Strin
     builder.build().map_err(|_|"Could not open workspace; use the system browser")?;
     Ok(())
 }
-fn credentials(core:&Core,id:&str)->Res<(Account,String)>{
-    let a=account(core,id)?;let pwd=key(id)?.get_password().map_err(|_|"Credential unavailable")?;Ok((a,pwd))
+fn credentials(core:&Core,id:&str)->Res<(Account,vault::Secret)>{
+    // Never hold the account metadata lock during an OS prompt. A removal
+    // serializes vault deletion with the lookup; revalidate before returning.
+    let a=account(core,id)?;
+    let pwd=core.vault.password(id)?;
+    account(core,id)?;Ok((a,pwd))
 }
 fn room_v4(token:&str)->Res<String>{room_path(token)?;Ok(format!("ocs/v2.php/apps/spreed/api/v4/room/{token}"))}
 #[tauri::command]
@@ -313,7 +318,7 @@ async fn image_data(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,ki
         let username=if kind=="profile"{a.username.clone()}else{token.filter(|t|!t.is_empty()&&t.len()<=512&&!t.chars().any(char::is_control)).ok_or("Invalid avatar user")?};
         let mut url=endpoint(&a,"index.php/avatar/")?;
         {let mut seg=url.path_segments_mut().map_err(|_|"Invalid avatar URL")?;seg.pop_if_empty();seg.push(&username);seg.push("128");}
-        let response=core.http.get(url).basic_auth(&a.username,Some(&pwd)).send().await.map_err(|_|"Profile avatar unavailable")?;
+        let response=core.http.get(url).basic_auth(&a.username,Some(pwd.as_str())).send().await.map_err(|_|"Profile avatar unavailable")?;
         return raster_data(response,2*1024*1024).await;
     }
     let (path,q)=match kind.as_str(){
@@ -321,7 +326,7 @@ async fn image_data(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,ki
        "preview"=>{let f=file_id.filter(|x|*x>0).ok_or("Invalid file ID")?;("index.php/core/preview".into(),vec![("fileId",f.to_string()),("x","640".into()),("y","400".into()),("a","true".into())])},
        _=>return Err("Unsupported image type".into())
     };
-    let response=core.http.get(endpoint(&a,&path)?).basic_auth(&a.username,Some(pwd)).header("OCS-APIRequest","true").query(&q).send().await.map_err(|_|"Image unavailable")?;
+    let response=core.http.get(endpoint(&a,&path)?).basic_auth(&a.username,Some(pwd.as_str())).header("OCS-APIRequest","true").query(&q).send().await.map_err(|_|"Image unavailable")?;
     raster_data(response,2*1024*1024).await
 }
 async fn bounded_body(mut response:reqwest::Response,limit:usize)->Res<Vec<u8>>{
@@ -378,10 +383,10 @@ async fn fetch_file(core:&Core,id:&str,file_id:u64)->Res<reqwest::Response>{
     let scope=scope.path().strip_prefix(dav.path()).ok_or("Invalid WebDAV scope")?;
     let body=format!(r#"<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:basicsearch><d:select><d:prop><oc:fileid/></d:prop></d:select><d:from><d:scope><d:href>/{}</d:href><d:depth>infinity</d:depth></d:scope></d:from><d:where><d:eq><d:prop><oc:fileid/></d:prop><d:literal>{file_id}</d:literal></d:eq></d:where><d:orderby/></d:basicsearch></d:searchrequest>"#,xml_escape(scope));
     let response=core.http.request(Method::from_bytes(b"SEARCH").map_err(|_|"Invalid method")?,dav)
-      .basic_auth(&a.username,Some(&pwd)).header("Content-Type","application/xml").body(body).send().await.map_err(|_|"WebDAV lookup failed")?;
+      .basic_auth(&a.username,Some(pwd.as_str())).header("Content-Type","application/xml").body(body).send().await.map_err(|_|"WebDAV lookup failed")?;
     let xml=String::from_utf8(bounded_body(response,1024*1024).await?).map_err(|_|"Invalid WebDAV response")?;
     let url=dav_search_url(&a,&xml,file_id)?;
-    let response=core.http.get(url).basic_auth(&a.username,Some(&pwd)).timeout(Duration::from_secs(120)).send().await.map_err(|_|"Original image download failed")?;
+    let response=core.http.get(url).basic_auth(&a.username,Some(pwd.as_str())).timeout(Duration::from_secs(120)).send().await.map_err(|_|"Original image download failed")?;
     Ok(response)
 }
 #[tauri::command]
@@ -444,10 +449,10 @@ async fn upload_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,t
     let (a,pwd)=credentials(&core,&id)?;
     let folder=format!("TalkRS-{}",Uuid::new_v4());
     let mkcol=Method::from_bytes(b"MKCOL").map_err(|_|"Invalid method")?;
-    let r=core.http.request(mkcol,dav_url(&a,&[&folder])?).basic_auth(&a.username,Some(&pwd)).timeout(Duration::from_secs(120)).send().await.map_err(|_|"Could not create attachment folder")?;
+    let r=core.http.request(mkcol,dav_url(&a,&[&folder])?).basic_auth(&a.username,Some(pwd.as_str())).timeout(Duration::from_secs(120)).send().await.map_err(|_|"Could not create attachment folder")?;
     if !r.status().is_success(){return Err(format!("Create attachment folder HTTP {}",r.status().as_u16()));}
     let path=format!("/{folder}/{name}");
-    let r=core.http.put(dav_url(&a,&[&folder,&name])?).basic_auth(&a.username,Some(&pwd)).header("If-None-Match","*").header("Content-Type","application/octet-stream").timeout(Duration::from_secs(120)).body(bytes).send().await.map_err(|_|format!("Upload failed; inspect {folder} in Nextcloud Files"))?;
+    let r=core.http.put(dav_url(&a,&[&folder,&name])?).basic_auth(&a.username,Some(pwd.as_str())).header("If-None-Match","*").header("Content-Type","application/octet-stream").timeout(Duration::from_secs(120)).body(bytes).send().await.map_err(|_|format!("Upload failed; inspect {folder} in Nextcloud Files"))?;
     if !r.status().is_success(){return Err(format!("Upload HTTP {}; inspect {folder} in Files",r.status().as_u16()));}
     let mut share=serde_json::json!({"shareType":10,"shareWith":token,"path":path});
     if voice.unwrap_or(false){share["talkMetaData"]=Value::String("{\"messageType\":\"voice-message\"}".into());}
@@ -461,6 +466,7 @@ fn app_version(window:tauri::WebviewWindow)->Res<&'static str>{
 #[tauri::command]
 fn quit_talk(window:tauri::WebviewWindow)->Res<()>{
     main_only(&window)?;
+    window.app_handle().state::<Core>().vault.shutdown();
     window.app_handle().exit(0);
     Ok(())
 }
@@ -482,7 +488,7 @@ fn main(){
       startup::record("http-init");
       let http=Client::builder().redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(30)).user_agent(concat!("TalkDesktopRS/",env!("CARGO_PKG_VERSION"))).build()?;
-      app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory:directory.clone(),cache_lock:Mutex::new(())});
+      app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory:directory.clone(),cache_lock:Mutex::new(()),vault:vault::Vault::default()});
       signaling::init(app.handle());
       viewer::init(app.handle());
       updater::init(app.handle());
