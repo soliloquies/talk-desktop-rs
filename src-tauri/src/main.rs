@@ -57,16 +57,20 @@ fn persist(core:&Core, accounts:&[Account])->Res<()> {
     fs::write(core.directory.join("accounts.json"),data).map_err(|_|"Could not save account settings".into())
 }
 async fn request(core:&Core,a:&Account,pwd:&str,method:Method,path:&str,query:&[(&str,&str)],body:Option<Value>)->Res<Value>{
+    Ok(request_with_cursor(core,a,pwd,method,path,query,body).await?.0)
+}
+async fn request_with_cursor(core:&Core,a:&Account,pwd:&str,method:Method,path:&str,query:&[(&str,&str)],body:Option<Value>)->Res<(Value,Option<u64>)>{
     let mut req=core.http.request(method,endpoint(a,path)?).basic_auth(&a.username,Some(pwd))
        .header("OCS-APIRequest","true").header("Accept","application/json").query(&[("format","json")]).query(query);
     if let Some(b)=body{req=req.json(&b);}
     let response=req.send().await.map_err(|_|"Network or TLS connection failed".to_string())?;
-    if response.status()==StatusCode::NOT_MODIFIED {return Ok(Value::Array(vec![]));}
+    let cursor=response.headers().get("X-Chat-Last-Given").and_then(|v|v.to_str().ok()).and_then(|v|v.parse::<u64>().ok());
+    if response.status()==StatusCode::NOT_MODIFIED {return Ok((Value::Array(vec![]),cursor));}
     if !response.status().is_success(){return Err(format!("Nextcloud returned HTTP {}",response.status().as_u16()));}
     let json:Value=serde_json::from_slice(&bounded_body(response,16*1024*1024).await?).map_err(|_|"Invalid Nextcloud API response".to_string())?;
     let meta=&json["ocs"]["meta"];
     if meta["status"].as_str()==Some("failure"){return Err(format!("Nextcloud API error {}",meta["statuscode"]));}
-    json["ocs"].get("data").cloned().ok_or("Missing OCS data".into())
+    let data=json["ocs"].get("data").cloned().ok_or_else(||"Missing OCS data".to_string())?;Ok((data,cursor))
 }
 async fn save_account(core:&Core,server:&str,username:&str,password:&str)->Res<Account>{
     if username.trim().is_empty() || password.is_empty(){return Err("Empty account credentials".into());}
@@ -300,9 +304,10 @@ async fn add_participant(window:tauri::WebviewWindow,core:State<'_,Core>,id:Stri
 async fn image_data(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,kind:String,token:Option<String>,file_id:Option<u64>)->Res<String>{
     main_only(&window)?;
     let (a,pwd)=credentials(&core,&id)?;
-    if kind=="profile"{
+    if kind=="profile"||kind=="user_avatar"{
+        let username=if kind=="profile"{a.username.clone()}else{token.filter(|t|!t.is_empty()&&t.len()<=512&&!t.chars().any(char::is_control)).ok_or("Invalid avatar user")?};
         let mut url=endpoint(&a,"index.php/avatar/")?;
-        {let mut seg=url.path_segments_mut().map_err(|_|"Invalid avatar URL")?;seg.pop_if_empty();seg.push(&a.username);seg.push("128");}
+        {let mut seg=url.path_segments_mut().map_err(|_|"Invalid avatar URL")?;seg.pop_if_empty();seg.push(&username);seg.push("128");}
         let response=core.http.get(url).basic_auth(&a.username,Some(&pwd)).send().await.map_err(|_|"Profile avatar unavailable")?;
         return raster_data(response,2*1024*1024).await;
     }
@@ -394,6 +399,14 @@ async fn audio_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,fi
     Ok(format!("data:{mime};base64,{}",STANDARD.encode(data)))
 }
 #[tauri::command]
+fn open_message_link(window:tauri::WebviewWindow,url:String)->Res<()>{
+    main_only(&window)?;
+    if url.len()>8192{return Err("Link too long".into());}
+    let u=Url::parse(&url).map_err(|_|"Invalid link")?;
+    if !matches!(u.scheme(),"http"|"https")||u.host_str().is_none()||!u.username().is_empty()||u.password().is_some(){return Err("Unsupported link".into());}
+    open::that_detached(u.as_str()).map_err(|_|"Could not open system browser".into())
+}
+#[tauri::command]
 fn open_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,file_id:u64)->Res<()>{
     main_only(&window)?;
     if file_id==0{return Err("Invalid file ID".into());}
@@ -465,7 +478,7 @@ fn main(){
       desktop::init(app.handle(),&directory);
       startup::record("setup-complete");
       Ok(())
-    }).invoke_handler(tauri::generate_handler![features::thread_messages,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::shared_items,features::history_search,features::messages_since,features::member_action,features::call_readiness,startup::ui_ready,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_file,download_file,audio_file,upload_file,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
+    }).invoke_handler(tauri::generate_handler![features::thread_messages,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::shared_items,features::shared_page,features::history_search,features::messages_since,features::member_action,features::call_readiness,startup::ui_ready,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,upload_file,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
        .run(tauri::generate_context!());
     if result.is_err(){
         startup::record("startup-failed");

@@ -1,3 +1,12 @@
+## v1.4.3 — Conversation workspace and read-status correction
+
+- Hide thread badges for ordinary messages; actual named/replied threads have a compact entry.
+- Preserve pasted Markdown hyperlink labels and render safe, clickable HTTP(S) links.
+- Message avatars, compact bubbles, inline timestamps, and server-confirmed shared read markers.
+- Contextual right pane: shared media thumbnails, files, voice/audio, links, recordings, paginated category history, search, and members.
+- Read status refreshes with the existing 15-second conversation-list sync; privacy-restricted or absent markers are not treated as read.
+- This remains an independent RS desktop UI, not a verified full upstream parity release.
+
 ## v1.4.2 — Desktop interaction and media refinement
 
 - Account rail uses authenticated profile avatars with server labels and existing unread badges.

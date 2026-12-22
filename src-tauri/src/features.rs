@@ -39,6 +39,17 @@ pub async fn shared_items(window:tauri::WebviewWindow,core:State<'_,Core>,id:Str
     request(&core,&a,&pwd,Method::GET,&format!("{}/share/overview",room_path(&token)?),&[("limit","20")],None).await
 }
 #[tauri::command]
+pub async fn shared_page(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,object_type:String,before:Option<u64>)->Res<Value>{
+    main_only(&window)?;
+    if !matches!(object_type.as_str(),"media"|"file"|"voice"|"audio"|"link"|"recording"|"location"|"deckcard"|"other"){return Err("Invalid shared item type".into());}
+    let (a,pwd)=credentials(&core,&id)?;let offset=before.unwrap_or(0).to_string();
+    let mut q=vec![("objectType",object_type.as_str()),("limit","30")];if before.is_some(){q.push(("lastKnownMessageId",offset.as_str()));}
+    let (data,cursor)=request_with_cursor(&core,&a,&pwd,Method::GET,&format!("{}/share",room_path(&token)?),&q,None).await?;
+    let rows=data.as_array().ok_or("Unexpected shared items response")?;
+    let next=cursor.filter(|c|*c>0&&Some(*c)!=before&&rows.len()==30);
+    Ok(json!({"items":data,"next":next}))
+}
+#[tauri::command]
 pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,search:String)->Res<Value>{
     main_only(&window)?;
     let needle=search.trim().to_lowercase();
@@ -110,3 +121,4 @@ pub async fn attendee_permissions(window:tauri::WebviewWindow,core:State<'_,Core
  let (a,pwd)=credentials(&core,&id)?;
  request(&core,&a,&pwd,Method::PUT,&format!("{}/attendees/permissions",room_v4(&token)?),&[],Some(json!({"attendeeId":attendee_id,"method":method,"permissions":permissions}))).await
 }
+

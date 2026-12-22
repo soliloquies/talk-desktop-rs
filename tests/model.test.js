@@ -23,3 +23,16 @@ test("poll rich objects only accept a positive numeric ID",()=>{
 });
 
 test("archive filtering isolates archived conversations",()=>{const rows=[{token:"a",unreadMessages:1},{token:"b",isArchived:true,unreadMessages:2}];assert.deepEqual(M.visible(rows,"all","").map(x=>x.token),["a"]);assert.deepEqual(M.visible(rows,"archived","").map(x=>x.token),["b"]);});
+
+
+test("ordinary message thread ids do not create standalone thread badges",()=>{
+ assert.equal(M.threadRoot({id:5,threadId:5,isThread:false}),null);
+ assert.equal(M.threadRoot({id:5,threadId:5,isThread:true,threadTitle:"",threadReplies:0}),null);
+ assert.equal(M.threadRoot({id:5,threadId:5,isThread:true,threadTitle:"Topic",threadReplies:0}),5);
+});
+test("read receipts require server marker and capability",()=>{
+ const m={id:10};assert.equal(M.receipt(m,{lastCommonReadMessage:10},true),"read");
+ assert.equal(M.receipt(m,{lastCommonReadMessage:9},true),"sent");
+ assert.equal(M.receipt(m,{lastCommonReadMessage:0},true),"sent");
+ assert.equal(M.receipt(m,{lastCommonReadMessage:99},false),"sent");
+});

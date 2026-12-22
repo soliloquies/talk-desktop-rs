@@ -12,6 +12,10 @@ Approved direction (2026-12-21): a feature-complete, independent Rust/Tauri alte
 - Preserve current Windows x64 and macOS Apple Silicon support. Evaluate other official platform/architecture distributions separately.
 - Upstream code is AGPL-3.0; before importing upstream code/assets, review per-file licensing, trademark rules, attribution and distribution obligations. Existing independent implementation remains the baseline until a licensing decision. No copied proprietary assets or claims of official affiliation.
 
+## v1.4.3 acceptance focus (2026-12-22)
+
+Prioritize a bundled WebUI-style native desktop conversation workspace before adding more call features. Windows 10/11 x64 and macOS Apple Silicon are the primary platforms. Every top-level control must support an actual local workflow, not simply open a server page. Keep conversation navigation, grouped bubbles, compact action menus, read status, safe Markdown links, file/media/voice sidebar, history search and account switching in the acceptance checklist; assess visual usability against the official web client while preserving independent visual identity. Native read markers are server-authoritative; never infer peer read status from sending or from local activity. Server history retrieval is currently bounded to 500 messages for search; older result navigation remains a gap.
+
 ## Upstream reference
 
 - https://github.com/nextcloud/talk-desktop
@@ -44,3 +48,4 @@ v1.1.1 launches on the user's Windows installation (user-confirmed). The code pr
 - Preserve installed-app startup smoke, Rust protocol tests, frontend tests, Windows x64 and macOS ARM64 CI gates. Add upgrade/persistence and media tests as functionality lands.
 - Use explicit status labels: missing, partial, implemented-unverified, real-device verified, server/platform unavailable.
 - Preserve v1.1.1 account data and credential service identity; avoid destructive migrations.
+
