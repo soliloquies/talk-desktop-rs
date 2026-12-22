@@ -1,3 +1,11 @@
+## v1.4.9 — Calendar and search workflow polish
+
+- Shared and message history use a consistent in-app calendar with local-date range presets, month/year navigation, direct date entry, selected-range highlighting and keyboard dismissal.
+- Search progress shows actual checked/matched counts, indeterminate animation, pause/resume, retry and explicit completion or empty results. Pausing stops subsequent page requests; a request already underway can finish.
+- Reply quotations jump to the original message. Conversation settings support in-app rename and confirmation for access changes and leaving.
+- Recent conversation threads, cursor-based thread history pagination, and native on-demand video playback for supported encodings up to 20 MiB, with browser/download fallback.
+- UI smoke coverage for date selection, paused search, and short thread pages; real server and native platform validation remain required.
+
 ## v1.4.8 — Reliable message deletion, deep history navigation and send reconciliation
 
 - Replace the WebView confirmation with an in-app delete dialog, cancellation, in-flight protection and explicit server error messages; preserve a deleted placeholder and remove acknowledged deleted content from the encrypted local snapshot. Server permissions and deletion time limits remain authoritative.

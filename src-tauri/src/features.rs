@@ -262,7 +262,17 @@ pub async fn thread_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:
  main_only(&window)?;if thread_id==0{return Err("Invalid thread".into());}
  let (a,pwd)=credentials(&core,&id)?;let thread=thread_id.to_string();let offset=before.unwrap_or(0).to_string();
  let mut q=vec![("threadId",thread.as_str()),("lookIntoFuture","0"),("limit","50"),("setReadMarker","0")];if before.is_some(){q.push(("lastKnownMessageId",offset.as_str()));}
- request(&core,&a,&pwd,Method::GET,&room_path(&token)?,&q,None).await
+ let (data,header)=request_with_cursor(&core,&a,&pwd,Method::GET,&room_path(&token)?,&q,None).await?;
+ let rows=data.as_array().ok_or("Unexpected thread response")?;
+ let next=older_cursor(rows,header,before);
+ if !rows.is_empty()&&next.is_none(){return Err("Thread history cursor did not advance".into());}
+ Ok(json!({"items":rows,"next":next}))
+}
+#[tauri::command]
+pub async fn thread_list(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String)->Res<Value>{
+ main_only(&window)?;
+ let (a,pwd)=credentials(&core,&id)?;
+ request(&core,&a,&pwd,Method::GET,&format!("{}/threads/recent",room_path(&token)?),&[("limit","50")],None).await
 }
 #[tauri::command]
 pub async fn thread_send(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message:String,thread_id:Option<u64>,title:Option<String>)->Res<Value>{

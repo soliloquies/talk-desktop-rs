@@ -24,5 +24,7 @@
  download:["M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"],
  file:["M5 3h9l5 5v13H5zM14 3v5h5M8 13h8m-8 4h8"],
  close:["m6 6 12 12M18 6 6 18"],
+ calendar:["M4 6h16v15H4zM4 10h16M8 3v6m8-6v6M8 14h2m4 0h2m-8 4h2"],
+ left:["m15 5-7 7 7 7"],right:["m9 5 7 7-7 7"],
  chevron:["m8 10 4 4 4-4"]
 };function icon(name){let n=document.createElementNS("http://www.w3.org/2000/svg","svg");n.setAttribute("viewBox","0 0 24 24");n.setAttribute("aria-hidden","true");n.setAttribute("focusable","false");n.classList.add("uiIcon");for(const d of paths[name]||[]){let p=document.createElementNS(n.namespaceURI,"path");p.setAttribute("d",d);n.append(p);}return n;}window.RSIcon=icon;})();

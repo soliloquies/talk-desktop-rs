@@ -404,6 +404,13 @@ async fn audio_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,fi
     Ok(format!("data:{mime};base64,{}",STANDARD.encode(data)))
 }
 #[tauri::command]
+async fn video_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,file_id:u64)->Res<String>{
+    main_only(&window)?;
+    let data=bounded_body(fetch_file(&core,&id,file_id).await?,20*1024*1024).await?;
+    let mime=if data.starts_with(b"\x1a\x45\xdf\xa3"){"video/webm"}else if data.get(4..8)==Some(b"ftyp"){if data.get(8..12)==Some(b"qt  "){"video/quicktime"}else{"video/mp4"}}else{return Err("Unsupported video encoding; download the original to play it.".into());};
+    Ok(format!("data:{mime};base64,{}",STANDARD.encode(data)))
+}
+#[tauri::command]
 fn open_message_link(window:tauri::WebviewWindow,url:String)->Res<()>{
     main_only(&window)?;
     if url.len()>8192{return Err("Link too long".into());}
@@ -483,7 +490,7 @@ fn main(){
       desktop::init(app.handle(),&directory);
       startup::record("setup-complete");
       Ok(())
-    }).invoke_handler(tauri::generate_handler![features::thread_messages,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::map_preview,features::shared_items,features::shared_page,features::history_search,features::message_context,features::messages_since,features::member_action,features::call_readiness,startup::ui_ready,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,upload_file,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
+    }).invoke_handler(tauri::generate_handler![features::thread_messages,features::thread_list,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::map_preview,features::shared_items,features::shared_page,features::history_search,features::message_context,features::messages_since,features::member_action,features::call_readiness,startup::ui_ready,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,video_file,upload_file,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
        .run(tauri::generate_context!());
     if result.is_err(){
         startup::record("startup-failed");
