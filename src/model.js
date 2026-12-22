@@ -19,5 +19,6 @@
  const inRange=(m,r)=>{if(r.fromTs==null&&r.untilTs==null)return true;const t=Number(m?.timestamp);return Number.isFinite(t)&&t>0&&(r.fromTs==null||t>=r.fromTs)&&(r.untilTs==null||t<r.untilTs);};
  const location=m=>{for(const v of Object.values(m?.messageParameters||{})){if(v?.type!=="geo-location"&&v?.type!=="location")continue;const a=v.latitude,b=v.longitude;if(!["number","string"].includes(typeof a)||!["number","string"].includes(typeof b)||String(a).trim()===""||String(b).trim()==="")continue;const lat=Number(a),lon=Number(b);if(Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180)return {lat,lon,name:String(v.name||"Location")};}return null;};
  const mapLink=p=>"https://www.openstreetmap.org/?mlat="+p.lat+"&mlon="+p.lon+"#map=18/"+p.lat+"/"+p.lon;
- const api={dateBounds,inRange,location,mapLink,nextCursor,threadRoot,receipt,pollId,text,files,preview,isSystem,own,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
+ const confirmedSend=(item,m)=>!!item.referenceId&&item.referenceId===m?.referenceId&&m?.actorType==="users"&&m.actorId===item.actorId;
+ const api={confirmedSend,dateBounds,inRange,location,mapLink,nextCursor,threadRoot,receipt,pollId,text,files,preview,isSystem,own,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
 })(typeof window!=="undefined"?window:globalThis);

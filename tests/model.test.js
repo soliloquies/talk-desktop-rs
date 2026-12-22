@@ -49,3 +49,10 @@ test('location coordinates are validated and map target is fixed',()=>{
  assert.deepEqual(p,{lat:0,lon:56.78,name:'Place'});assert.match(M.mapLink(p),/^https:\/\/www\.openstreetmap\.org\//);
  assert.equal(M.location({messageParameters:{object:{type:'location',latitude:'91',longitude:'0'}}}),null);
 });
+test('pending message matches exact server reference and own actor, never only text',()=>{
+ const p={referenceId:"abc",actorId:"demo",message:"same"};
+ assert.ok(M.confirmedSend(p,{referenceId:"abc",actorId:"demo",actorType:"users"}));
+ assert.equal(M.confirmedSend(p,{referenceId:"different",actorId:"demo",actorType:"users",message:"same"}),false);
+ assert.equal(M.confirmedSend(p,{referenceId:"abc",actorId:"other",actorType:"users"}),false);
+ assert.equal(M.confirmedSend({referenceId:null},{message:"same"}),false);
+});

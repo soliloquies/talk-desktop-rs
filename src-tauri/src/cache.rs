@@ -62,6 +62,14 @@ pub fn remember(core:&Core,id:&str,token:Option<&str>,result:&Value,incremental:
  }
  let _=save(core,id,&mut s);
 }
+// Remove an acknowledged deletion from the encrypted offline snapshot.
+pub fn forget_message(core:&Core,id:&str,token:&str,message_id:u64){
+ let Ok(_g)=core.cache_lock.lock()else{return;};if account(core,id).is_err(){return;}
+ let Ok(mut s)=load(core,id)else{return;};
+ if let Some(e)=s.messages.get_mut(token){if let Some(rows)=e.data.as_array_mut(){rows.retain(|m|m["id"].as_u64()!=Some(message_id));}}
+ if let Some(e)=s.rooms.as_mut(){if let Some(rows)=e.data.as_array_mut(){for r in rows{if r["token"].as_str()==Some(token)&&r["lastMessage"]["id"].as_u64()==Some(message_id){r["lastMessage"]=Value::Null;}}}}
+ let _=save(core,id,&mut s);
+}
 // Map tiles are public raster data, but viewed areas may be private; store
 // separately per account, encrypted with the existing account cache key.
 fn tile_dir(core:&Core,id:&str)->Res<PathBuf>{Uuid::parse_str(id).map_err(|_|"Invalid account ID")?;Ok(core.directory.join("map-tiles").join(id))}

@@ -189,11 +189,12 @@ async fn get_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,
     if before.is_none(){cache::remember(&core,&id,Some(&token),&result,false);}Ok(serde_json::json!({"items":result,"next":next}))
 }
 #[tauri::command]
-async fn send_message(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message:String,reply_to:Option<u64>)->Res<Value>{
+async fn send_message(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message:String,reply_to:Option<u64>,reference_id:Option<String>)->Res<Value>{
     main_only(&window)?;
     if message.trim().is_empty()||message.len()>32000{return Err("Message is empty or too large".into());}
     let a=account(&core,&id)?;let pwd=key(&id)?.get_password().map_err(|_|"Credential unavailable")?;
     let mut body=serde_json::json!({"message":message}); if let Some(reply)=reply_to {body["replyTo"]=serde_json::json!(reply);}
+    if let Some(r)=reference_id{if r.len()!=64||!r.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid message reference".into());}body["referenceId"]=serde_json::json!(r);}
     request(&core,&a,&pwd,Method::POST,&room_path(&token)?,&[],Some(body)).await
 }
 #[tauri::command]
@@ -255,7 +256,9 @@ async fn chat_action(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,t
          (if action=="react"{Method::POST}else{Method::DELETE},format!("ocs/v2.php/apps/spreed/api/v1/reaction/{token}/{message_id}"),Some(serde_json::json!({"reaction":r})))},
        _=>return Err("Unsupported message action".into())
     };
-    request(&core,&a,&pwd,method,&path,&[],body).await
+    let result=request(&core,&a,&pwd,method,&path,&[],body).await?;
+    if action=="delete"{cache::forget_message(&core,&id,&token,message_id);}
+    Ok(result)
 }
 #[tauri::command]
 async fn room_action(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,action:String,value:Option<String>)->Res<Value>{

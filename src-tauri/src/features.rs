@@ -152,15 +152,32 @@ pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:S
     }
     Ok(json!({"matches":matches,"scanned":scanned,"next":cursor,"truncated":cursor.is_some()}))
 }
+fn context_page(data:Value,message_id:u64)->Res<Value>{
+    let rows=shared_rows(data)?;
+    if !rows.iter().any(|m|m["id"].as_u64()==Some(message_id)){return Err("Target message not returned by server".into());}
+    // Always continue from the oldest actual row, not a possibly newer header.
+    let next=older_cursor(&rows,None,None);
+    Ok(json!({"items":rows,"next":next}))
+}
 #[tauri::command]
 pub async fn message_context(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message_id:u64)->Res<Value>{
     main_only(&window)?;
     if message_id==0{return Err("Invalid message ID".into());}
-    let (a,pwd)=credentials(&core,&id)?;
-    let (data,header)=request_with_cursor(&core,&a,&pwd,Method::GET,&format!("{}/{message_id}/context",room_path(&token)?),&[("limit","30")],None).await?;
-    let rows=data.as_array().ok_or("Unexpected message context")?;
-    let next=older_cursor(rows,header,None);
-    Ok(json!({"items":data,"next":next}))
+    let (a,pwd)=credentials(&core,&id)?;let path=room_path(&token)?;
+    match request_with_cursor(&core,&a,&pwd,Method::GET,&format!("{path}/{message_id}/context"),&[("limit","30")],None).await{
+        Ok((data,_))=>{if let Ok(result)=context_page(data,message_id){return Ok(result);}},
+        Err(e) if ["400","404","405","501"].iter().any(|status|e==format!("Nextcloud returned HTTP {status}")||e==format!("Nextcloud API error {status}"))=>{},
+        Err(e)=>return Err(e)
+    }
+    // Older/federated servers may omit context or return a window without the target.
+    // Anchor the normal chat API directly to the target ID, not the newest page.
+    let offset=message_id.to_string();
+    let older=[("lookIntoFuture","0"),("lastKnownMessageId",offset.as_str()),("includeLastKnown","1"),("limit","30"),("setReadMarker","0")];
+    let newer=[("lookIntoFuture","1"),("lastKnownMessageId",offset.as_str()),("includeLastKnown","1"),("limit","30"),("timeout","0"),("setReadMarker","0")];
+    let (before,after)=tokio::join!(request_with_cursor(&core,&a,&pwd,Method::GET,&path,&older,None),request_with_cursor(&core,&a,&pwd,Method::GET,&path,&newer,None));
+    let mut rows=shared_rows(before?.0)?;
+    rows.extend(shared_rows(after?.0)?);
+    context_page(Value::Array(rows),message_id).map_err(|_|"Target message is not available in this conversation (deleted, expired, or server access restricted)".into())
 }
 #[tauri::command]
 pub async fn messages_since(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,after:u64,mark_read:bool)->Res<Value>{
@@ -188,6 +205,12 @@ pub async fn call_readiness(window:tauri::WebviewWindow,core:State<'_,Core>,id:S
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn context_requires_exact_target_and_uses_oldest_id(){
+        let page=context_page(json!([{"id":321},{"id":300},{"id":299},{"id":300}]),300).unwrap();
+        assert_eq!(page["next"],299);assert_eq!(page["items"].as_array().unwrap().len(),3);
+        assert!(context_page(json!([{"id":301},{"id":299}]),300).is_err());
+        assert_eq!(context_page(json!({"300":{"id":300}}),300).unwrap()["next"],300);
+    }
     #[test]fn history_short_pages_and_missing_headers(){
         let rows=vec![json!({"id":95}),json!({"id":91})];
         assert_eq!(older_cursor(&rows,Some(90),Some(100)),Some(90));

@@ -1,3 +1,10 @@
+## v1.4.8 — Reliable message deletion, deep history navigation and send reconciliation
+
+- Replace the WebView confirmation with an in-app delete dialog, cancellation, in-flight protection and explicit server error messages; preserve a deleted placeholder and remove acknowledged deleted content from the encrypted local snapshot. Server permissions and deletion time limits remain authoritative.
+- Queue history navigation behind active timeline requests instead of silently requiring another click. Retrieve an exact ID context; fall back to anchored older/newer normal chat pages without marking read when the context response lacks the target or is unsupported. Preserve the target highlight and anchor as previews resize. Search and shared-item navigation use the same path.
+- Reconcile a pending message with the server echo using the exact per-send reference ID when supported, never by matching text; retain acknowledgement-based status and sending lock.
+- Cover cancel, permission denial, successful deletion, concurrent timeline navigation, historical context, and a server echo arriving before POST completion in UI regression tests. Real-server verification on both platforms is pending.
+
 ## v1.4.7 — Web Talk workflow workspace refinement
 
 - Compact sidebar with search, accessible filter menu, Home, favorites/other conversation groups, account context and settings footer; collapsible conversation pane.
