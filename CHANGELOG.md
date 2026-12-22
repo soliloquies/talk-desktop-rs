@@ -1,3 +1,12 @@
+## v1.4.2 — Desktop interaction and media refinement
+
+- Account rail uses authenticated profile avatars with server labels and existing unread badges.
+- Compact conversation grouping, refined chat spacing and image attachment controls.
+- Drop, file picker and clipboard files share an account/conversation-scoped attachment queue; Send explicitly uploads them (20 MiB per file).
+- Clipboard HTML is converted to safe Markdown-style text; embedded raster images are supported. Native file clipboard availability depends on the WebView and operating system.
+- Image viewer has a single native close control, Escape, cursor-centered continuous wheel/pinch zoom, pan, fit and lazy original-image loading.
+- Regression coverage for account profiles, clipboard formatting, staged attachments and viewer.
+
 ## v1.4.1 — macOS Apple Silicon packaging hotfix
 - Explicit ad-hoc signature for macOS app bundles; not Developer ID signing or notarization.
 - Before publishing, verify the actual ARM64 disk image, mounted and copied application bundle signatures, bundle ID/version and native startup readiness on macOS CI. Preserve existing installation identity and accounts.

@@ -300,6 +300,12 @@ async fn add_participant(window:tauri::WebviewWindow,core:State<'_,Core>,id:Stri
 async fn image_data(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,kind:String,token:Option<String>,file_id:Option<u64>)->Res<String>{
     main_only(&window)?;
     let (a,pwd)=credentials(&core,&id)?;
+    if kind=="profile"{
+        let mut url=endpoint(&a,"index.php/avatar/")?;
+        {let mut seg=url.path_segments_mut().map_err(|_|"Invalid avatar URL")?;seg.pop_if_empty();seg.push(&a.username);seg.push("128");}
+        let response=core.http.get(url).basic_auth(&a.username,Some(&pwd)).send().await.map_err(|_|"Profile avatar unavailable")?;
+        return raster_data(response,2*1024*1024).await;
+    }
     let (path,q)=match kind.as_str(){
        "avatar"=>{let t=token.ok_or("Missing conversation")?;room_path(&t)?;(format!("ocs/v2.php/apps/spreed/api/v1/room/{t}/avatar"),vec![])},
        "preview"=>{let f=file_id.filter(|x|*x>0).ok_or("Invalid file ID")?;("index.php/core/preview".into(),vec![("fileId",f.to_string()),("x","640".into()),("y","400".into()),("a","true".into())])},
