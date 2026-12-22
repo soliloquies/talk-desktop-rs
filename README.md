@@ -2,7 +2,7 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v1.4.3 integrated developer preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v1.4.4 integrated developer preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Login Flow v2 and app-password alternative; OS credential vault. Retains v0.1 account identity.

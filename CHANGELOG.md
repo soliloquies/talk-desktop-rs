@@ -1,3 +1,11 @@
+## v1.4.4 — Full available history navigation
+
+- Shared media/files/voice and other categories continue until server history is exhausted. Respect server cursor and fall back to descending message IDs when headers are unavailable; short pages are not the end.
+- Incremental "Load earlier" and scroll-triggered pagination, unique message counts, explicit end/retry status, and viewport-only image retrieval.
+- History search is resumable in bounded batches without the previous total 500-message limit. Older results can retrieve their context and open a separate historical timeline window; return to latest to resume live chat.
+- Preserve the just-loaded older chat page at the 1000-message memory window instead of discarding it. Keep scroll anchor stable and do not publish read markers from the historical window.
+- Add pagination unit and multi-page UI regression coverage. Available history remains subject to server retention, permissions and advertised capability support.
+
 ## v1.4.3 — Conversation workspace and read-status correction
 
 - Hide thread badges for ordinary messages; actual named/replied threads have a compact entry.

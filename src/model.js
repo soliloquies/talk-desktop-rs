@@ -10,5 +10,6 @@
  const pollId=m=>{const p=Object.values(m?.messageParameters||{}).find(v=>v?.type==="poll"&&/^\d+$/.test(String(v.id)));return p&&Number(p.id)>0?Number(p.id):null;};
  const threadRoot=m=>{const id=Number(m?.threadId||m?.id);return Number.isSafeInteger(id)&&id>0&&((m?.isThread===true&&(String(m.threadTitle||"").trim()||Number(m.threadReplies)>0))||(!m?.isThread&&m?.metaData?.threadId===id&&String(m?.metaData?.threadTitle||"").trim()))?id:null;};
  const receipt=(m,r,capable)=>{if(!capable||!r)return "sent";const marker=Number(r.lastCommonReadMessage);return Number.isSafeInteger(marker)&&marker>0&&Number(m.id)>0&&Number(m.id)<=marker?"read":"sent";};
- const api={threadRoot,receipt,pollId,text,files,preview,isSystem,own,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
+ const nextCursor=(value,before)=>{const id=Number(value);return Number.isSafeInteger(id)&&id>0&&(before==null||id<before)?id:null;};
+ const api={nextCursor,threadRoot,receipt,pollId,text,files,preview,isSystem,own,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
 })(typeof window!=="undefined"?window:globalThis);

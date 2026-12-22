@@ -38,6 +38,13 @@ pub async fn shared_items(window:tauri::WebviewWindow,core:State<'_,Core>,id:Str
     let (a,pwd)=credentials(&core,&id)?;
     request(&core,&a,&pwd,Method::GET,&format!("{}/share/overview",room_path(&token)?),&[("limit","20")],None).await
 }
+// Talk may cap a requested limit, filter inaccessible objects, or omit the
+// pagination header on a proxy. A short non-empty page is not end-of-history.
+pub(super) fn older_cursor(rows:&[Value],header:Option<u64>,before:Option<u64>)->Option<u64>{
+    if rows.is_empty(){return None;}
+    let valid=|id:u64|id>0&&before.is_none_or(|b|id<b);
+    header.filter(|id|valid(*id)).or_else(||rows.iter().filter_map(|m|m["id"].as_u64()).filter(|id|valid(*id)).min())
+}
 #[tauri::command]
 pub async fn shared_page(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,object_type:String,before:Option<u64>)->Res<Value>{
     main_only(&window)?;
@@ -46,31 +53,40 @@ pub async fn shared_page(window:tauri::WebviewWindow,core:State<'_,Core>,id:Stri
     let mut q=vec![("objectType",object_type.as_str()),("limit","30")];if before.is_some(){q.push(("lastKnownMessageId",offset.as_str()));}
     let (data,cursor)=request_with_cursor(&core,&a,&pwd,Method::GET,&format!("{}/share",room_path(&token)?),&q,None).await?;
     let rows=data.as_array().ok_or("Unexpected shared items response")?;
-    let next=cursor.filter(|c|*c>0&&Some(*c)!=before&&rows.len()==30);
+    let next=older_cursor(rows,cursor,before);
     Ok(json!({"items":data,"next":next}))
 }
 #[tauri::command]
-pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,search:String)->Res<Value>{
+pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,search:String,before:Option<u64>)->Res<Value>{
     main_only(&window)?;
     let needle=search.trim().to_lowercase();
     if needle.is_empty()||needle.chars().count()>200{return Err("Enter a search term (up to 200 characters)".into());}
     let (a,pwd)=credentials(&core,&id)?;let path=room_path(&token)?;
-    let mut cursor=0u64;let mut matches=Vec::new();let mut scanned=0;let mut truncated=true;
-    for _ in 0..10 {
-        let offset=cursor.to_string();
+    let mut cursor=before;let mut matches=Vec::new();let mut scanned=0;let mut seen=std::collections::HashSet::new();
+    for _ in 0..5 {
+        let offset=cursor.unwrap_or(0).to_string();
         let mut q=vec![("lookIntoFuture","0"),("limit","50"),("setReadMarker","0")];
-        if cursor>0{q.push(("lastKnownMessageId",&offset));}
-        let page=request(&core,&a,&pwd,Method::GET,&path,&q,None).await?;
+        if cursor.is_some(){q.push(("lastKnownMessageId",&offset));}
+        let (page,header)=request_with_cursor(&core,&a,&pwd,Method::GET,&path,&q,None).await?;
         let rows=page.as_array().ok_or("Unexpected message response")?;
-        scanned+=rows.len();
         for m in rows {
+            let Some(mid)=m["id"].as_u64() else{continue;};if cursor.is_some_and(|c|mid>=c)||!seen.insert(mid){continue;}scanned+=1;
             if m["message"].as_str().unwrap_or("").to_lowercase().contains(&needle)||m["messageParameters"].as_object().is_some_and(|p|p.values().any(|v|v["name"].as_str().unwrap_or("").to_lowercase().contains(&needle))){matches.push(m.clone());}
         }
-        let next=rows.iter().filter_map(|m|m["id"].as_u64()).min().unwrap_or(0);
-        if rows.len()<50||next==0{truncated=false;break;}
-        if cursor!=0&&next>=cursor{break;}cursor=next;
+        cursor=older_cursor(rows,header,cursor);
+        if cursor.is_none(){break;}
     }
-    Ok(json!({"matches":matches,"scanned":scanned,"truncated":truncated}))
+    Ok(json!({"matches":matches,"scanned":scanned,"next":cursor,"truncated":cursor.is_some()}))
+}
+#[tauri::command]
+pub async fn message_context(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message_id:u64)->Res<Value>{
+    main_only(&window)?;
+    if message_id==0{return Err("Invalid message ID".into());}
+    let (a,pwd)=credentials(&core,&id)?;
+    let (data,header)=request_with_cursor(&core,&a,&pwd,Method::GET,&format!("{}/{message_id}/context",room_path(&token)?),&[("limit","30")],None).await?;
+    let rows=data.as_array().ok_or("Unexpected message context")?;
+    let next=older_cursor(rows,header,None);
+    Ok(json!({"items":data,"next":next}))
 }
 #[tauri::command]
 pub async fn messages_since(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,after:u64,mark_read:bool)->Res<Value>{
@@ -98,6 +114,14 @@ pub async fn call_readiness(window:tauri::WebviewWindow,core:State<'_,Core>,id:S
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn history_short_pages_and_missing_headers(){
+        let rows=vec![json!({"id":95}),json!({"id":91})];
+        assert_eq!(older_cursor(&rows,Some(90),Some(100)),Some(90));
+        assert_eq!(older_cursor(&rows,None,Some(100)),Some(91));
+        assert_eq!(older_cursor(&rows,Some(100),Some(100)),Some(91));
+        assert_eq!(older_cursor(&rows,None,Some(91)),None);
+        assert_eq!(older_cursor(&[],Some(50),Some(100)),None);
+    }
     #[test]fn poll_routes(){assert!(poll_path("../bad",None).is_err());assert!(poll_path("abc",Some(0)).is_err());assert_eq!(poll_path("abc",Some(4)).unwrap(),"ocs/v2.php/apps/spreed/api/v1/poll/abc/4");}
 }
 

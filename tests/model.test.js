@@ -36,3 +36,5 @@ test("read receipts require server marker and capability",()=>{
  assert.equal(M.receipt(m,{lastCommonReadMessage:0},true),"sent");
  assert.equal(M.receipt(m,{lastCommonReadMessage:99},false),"sent");
 });
+
+test("pagination accepts decreasing cursors and stops on invalid or repeated values",()=>{assert.equal(M.nextCursor(50,null),50);assert.equal(M.nextCursor(12,50),12);assert.equal(M.nextCursor(50,50),null);assert.equal(M.nextCursor(75,50),null);assert.equal(M.nextCursor(null,50),null);});
