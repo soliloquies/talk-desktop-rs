@@ -1,3 +1,11 @@
+## v1.4.7 — Web Talk workflow workspace refinement
+
+- Compact sidebar with search, accessible filter menu, Home, favorites/other conversation groups, account context and settings footer; collapsible conversation pane.
+- Consolidate conversation actions into an accessible menu, keep server history search and details directly available, retain explicit workspace fallback for calls.
+- Compact composer with attachment/mention/poll menu, in-field emoji, voice and icon send; no permanent instruction strip. Existing draft and send behavior retained.
+- Original RS line icons, compact attachment actions, neutral message bubbles, improved navigation and responsive panel density in light/dark mode.
+- Existing regression coverage retained; add navigation/disclosure and responsive tests. No native media-call parity claim; real Windows/macOS visual and server acceptance pending.
+
 ## v1.4.6 — History filters, shared navigation, map and attachment previews
 
 - Keep latest messages visible on conversation entry and send, including delayed image sizes; preserve manually selected history and scroll anchors during rendering.
