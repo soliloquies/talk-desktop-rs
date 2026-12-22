@@ -4,6 +4,10 @@ Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Taur
 
 **v1.4.6 integrated developer preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
+## Development handoff
+
+**Current baseline and restart guide:** [Project handoff, architecture, acceptance and roadmap (v1.4.6)](docs/HANDOFF-2026-12-22.md). Start here before making further changes. [Verified release](https://github.com/soliloquies/talk-desktop-rs/releases/tag/v1.4.6) · [Passing CI](https://github.com/soliloquies/talk-desktop-rs/actions/runs/50948756126). Real-device/real-server acceptance remains pending.
+
 ## Features
 - Login Flow v2 and app-password alternative; OS credential vault. Retains v0.1 account identity.
 - Account-specific unread counters, starred/unread filters, compact responsive layout, appearance setting, and loaded-message search.
@@ -43,6 +47,6 @@ Download the aarch64 DMG from the release, verify its SHA256 against the release
 ## Windows in-place upgrade
 Quit Talk (including its tray process) and run the new NSIS setup with `/P /UPDATE /R`, or use the release-provided Update-TalkDesktopRS.cmd beside the matching setup EXE. Keep your existing account data; see [UPDATER.md](docs/UPDATER.md).
 
-For the current native feature status and remaining acceptance gaps, see [Integrated acceptance matrix](docs/INTEGRATED-ACCEPTANCE.md).
+For current native feature status and remaining acceptance gaps, use the [v1.4.6 handoff](docs/HANDOFF-2026-12-22.md). The earlier [Integrated acceptance matrix](docs/INTEGRATED-ACCEPTANCE.md) is a historical reference.
 
 Windows user acceptance: [v1.4.0 test checklist](docs/TEST-V1.4.0.md).
