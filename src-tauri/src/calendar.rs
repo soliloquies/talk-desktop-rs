@@ -4,6 +4,7 @@ use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, TimeZone, Utc, Durati
 use roxmltree::{Document, Node};
 const DAV: &str = "DAV:";
 const CAL: &str = "urn:ietf:params:xml:ns:caldav";
+const CS: &str = "http://calendarserver.org/ns/";
 const APPLE: &str = "http://apple.com/ns/ical/";
 const LIMIT: usize = 12 * 1024 * 1024;
 
@@ -16,7 +17,7 @@ fn checked_url(root:&Url, href:&str, kind:&str, depth:usize)->Res<Url>{
     let parts:Vec<_>=tail.split('/').collect();
     if parts.len()!=depth||parts.iter().any(|&p|{let l=p.to_ascii_lowercase();p.is_empty()||p=="."||p==".."||p.contains('\\')||l.contains("%2f")||l.contains("%5c")||l.contains("%2e")||l.contains("%25")}){return Err("Invalid calendar resource path".into());}
     if (kind=="calendars"&&depth<3||kind=="principals/users")&&!u.path().ends_with('/'){u.path_segments_mut().map_err(|_|"Invalid calendar collection")?.push("");}
-    if kind=="calendars"&&depth==3&&!u.path().to_ascii_lowercase().ends_with(".ics"){return Err("Invalid event resource".into());}
+    if kind=="calendars"&&depth==3&&u.path().ends_with('/'){return Err("Invalid event resource".into());}
     Ok(u)
 }
 fn child<'a,'i:'a>(n:Node<'a,'i>,ns:&str,name:&str)->Option<Node<'a,'i>>{n.children().find(|c|c.has_tag_name((ns,name)))}
@@ -50,19 +51,24 @@ async fn home(core:&Core,a:&Account,pwd:&str)->Res<Url>{
 }
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct Collection { href:String,name:String,color:String,writable:bool }
+pub struct Collection { href:String,name:String,color:String,writable:bool,components:Vec<String>,subscribed:bool }
 async fn collections(core:&Core,a:&Account,pwd:&str)->Res<Vec<Collection>>{
     let h=home(core,a,pwd).await?;
     let (s,_)=dav(core,a,pwd,h.clone(),"PROPFIND",Some("1"),Some(r#"<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop><d:displayname/><d:resourcetype/><d:current-user-privilege-set/><c:supported-calendar-component-set/><a:calendar-color/></d:prop></d:propfind>"#.into()),None).await?;
     let d=xml(&s)?;let root=dav_root(a)?;let mut out=Vec::new();
     for r in responses(&d){
-        if !prop(r,DAV,"resourcetype").is_some_and(|p|child(p,CAL,"calendar").is_some()){continue;}
-        if prop(r,CAL,"supported-calendar-component-set").is_some_and(|p|!p.children().any(|n|n.has_tag_name((CAL,"comp"))&&n.attribute("name")==Some("VEVENT"))){continue;}
+        let Some(resource)=prop(r,DAV,"resourcetype")else{continue};
+        let subscribed=child(resource,CS,"subscribed").is_some();
+        if !subscribed&&child(resource,CAL,"calendar").is_none(){continue;}
+        let components:Vec<String>=match prop(r,CAL,"supported-calendar-component-set"){
+            Some(p)=>p.children().filter(|n|n.has_tag_name((CAL,"comp"))).filter_map(|n|n.attribute("name")).filter(|n|matches!(*n,"VEVENT"|"VTODO"|"VJOURNAL")).map(str::to_owned).collect(),
+            None=>vec!["VEVENT".into()]
+        };if components.is_empty(){continue;}
         let Some(href)=child(r,DAV,"href").and_then(|p|p.text())else{continue};
         let Ok(u)=checked_url(&root,href,"calendars",2)else{continue};
         if !u.path().starts_with(h.path()){continue;}
-        let writable=prop(r,DAV,"current-user-privilege-set").is_some_and(|p|p.descendants().any(|n|n.has_tag_name((DAV,"write"))||n.has_tag_name((DAV,"all"))));
-        out.push(Collection{href:u.path().into(),name:prop(r,DAV,"displayname").and_then(|p|p.text()).unwrap_or("Calendar").to_string(),color:prop(r,APPLE,"calendar-color").and_then(|p|p.text()).unwrap_or("").to_string(),writable});
+        let writable=!subscribed&&components.iter().any(|c|c=="VEVENT")&&prop(r,DAV,"current-user-privilege-set").is_some_and(|p|p.descendants().any(|n|n.has_tag_name((DAV,"write"))||n.has_tag_name((DAV,"all"))));
+        out.push(Collection{href:u.path().into(),name:prop(r,DAV,"displayname").and_then(|p|p.text()).unwrap_or("Calendar").to_string(),color:prop(r,APPLE,"calendar-color").and_then(|p|p.text()).unwrap_or("").to_string(),writable,components,subscribed});
         if out.len()>=100{break;}
     }
     Ok(out)
@@ -87,22 +93,48 @@ fn time(k:&str,v:&str)->Option<(String,bool)>{
 }
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct Event {href:String,etag:String,uid:String,title:String,start:String,end:String,all_day:bool,location:String,description:String,recurring:bool,editable:bool,reminder:Option<u32>}
+pub struct Event {href:String,etag:String,uid:String,title:String,start:String,end:String,all_day:bool,location:String,description:String,recurring:bool,editable:bool,reminder:Option<u32>,kind:String,status:String}
+// RFC 5545 durations: nominal days/weeks first, then exact hours/minutes/seconds.
+fn duration_parts(v:&str)->Option<(u64,i64)>{
+    let v=v.strip_prefix('+').unwrap_or(v).strip_prefix('P')?;
+    let(mut days,mut secs,mut num,mut have,mut in_time,mut seen,mut any)=(0u64,0i64,0u64,false,false,0u8,false);
+    for ch in v.chars(){if ch.is_ascii_digit(){num=num.checked_mul(10)?.checked_add(ch.to_digit(10)? as u64)?;have=true;continue;}
+        if ch=='T'&&!in_time&&!have&&seen!=1{in_time=true;seen=0;continue;}
+        if !have{return None;}
+        let order=match (in_time,ch){(false,'W')=>1,(false,'D')=>2,(true,'H')=>1,(true,'M')=>2,(true,'S')=>3,_=>return None};
+        if order<=seen||!in_time&&seen==1{return None;}seen=order;any=true;
+        if in_time{let factor=match ch{'H'=>3600,'M'=>60,_=>1};secs=secs.checked_add(i64::try_from(num).ok()?.checked_mul(factor)?)?;}
+        else{days=days.checked_add(num.checked_mul(if ch=='W'{7}else{1})?)?;}
+        num=0;have=false;
+    }
+    if have||!any||in_time&&seen==0||days>366000||secs>31_622_400_000{return None;}Some((days,secs))
+}
+fn duration_end(k:&str,v:&str,duration:&str)->Option<String>{
+    let(days,secs)=duration_parts(duration)?;
+    if v.len()==8{if secs!=0{return None;}return Some(NaiveDate::parse_from_str(v,"%Y%m%d").ok()?.checked_add_days(chrono::Days::new(days))?.format("%Y-%m-%d").to_string());}
+    let n=NaiveDateTime::parse_from_str(v.trim_end_matches('Z'),"%Y%m%dT%H%M%S").ok()?.checked_add_days(chrono::Days::new(days))?;
+    let delta=Delta::try_seconds(secs)?;
+    if v.ends_with('Z'){return Some(n.and_utc().checked_add_signed(delta)?.to_rfc3339());}
+    if let Some(tz)=k.split(';').find_map(|p|p.strip_prefix("TZID=")){let tz:chrono_tz::Tz=tz.trim_matches('"').parse().ok()?;return Some(tz.from_local_datetime(&n).earliest()?.with_timezone(&Utc).checked_add_signed(delta)?.to_rfc3339());}
+    Some(n.checked_add_signed(delta)?.format("%Y-%m-%dT%H:%M:%S").to_string())
+}
 fn parse_events(s:&str,href:&str,etag:&str)->(Vec<Event>,usize){
-    let lines=unfold(s);let mut out=Vec::new();let mut bad=0;let mut ev:Option<Vec<String>>=None;let mut depth=0;
+    let lines=unfold(s);let mut out=Vec::new();let mut bad=0;let mut ev:Option<Vec<String>>=None;let mut depth=0;let mut kind="";
     let total=lines.iter().filter(|l|l.eq_ignore_ascii_case("BEGIN:VEVENT")).count();
     for l in &lines {
-        if l.eq_ignore_ascii_case("BEGIN:VEVENT"){ev=Some(Vec::new());depth=1;continue;}
+        if let Some(t)=l.strip_prefix("BEGIN:").filter(|t|matches!(*t,"VEVENT"|"VTODO"|"VJOURNAL")){ev=Some(Vec::new());depth=1;kind=t;continue;}
         if let Some(v)=ev.as_mut(){
-            if l.eq_ignore_ascii_case("END:VEVENT"){
+            if l.strip_prefix("END:")==Some(kind){
                 let get=|key|field(v,key).map(|(_,v)|decode(v)).unwrap_or_default();
-                let start=field(v,"DTSTART").and_then(|(k,v)|time(k,v));
+                let start_field=field(v,"DTSTART").or_else(||if kind=="VTODO"{field(v,"DUE")}else{None});
+                let start=start_field.and_then(|(k,v)|time(k,v));
                 if let Some((start,all_day))=start{
-                    let end=field(v,"DTEND").and_then(|(k,v)|time(k,v)).map(|x|x.0).unwrap_or_default();
+                    let explicit=if kind=="VTODO"{field(v,"DUE")}else{field(v,"DTEND")};
+                    let end=explicit.and_then(|(k,v)|if kind=="VTODO"&&all_day{duration_end(k,v,"P1D")}else{time(k,v).map(|x|x.0)}).or_else(||start_field.and_then(|(k,v)|field(v,"DURATION").and_then(|(_,d)|duration_end(k,v,d)))).unwrap_or_else(||if all_day{start_field.and_then(|(k,v)|duration_end(k,v,"P1D")).unwrap_or_default()}else{String::new()});
                     let uid=get("UID");let recurring=field(v,"RECURRENCE-ID").is_some()||field(v,"RRULE").is_some()||field(v,"RDATE").is_some();
-                    let editable=total==1&&!recurring&&uid.ends_with("@talk-desktop-rs")&&!etag.is_empty();
+                    let editable=kind=="VEVENT"&&total==1&&!recurring&&uid.ends_with("@talk-desktop-rs")&&!etag.is_empty();
                     let reminder=field(v,"TRIGGER").and_then(|(_,t)|t.strip_prefix("-PT")).and_then(|t|t.strip_suffix('M')).and_then(|t|t.parse().ok());
-                    out.push(Event{href:href.into(),etag:etag.into(),uid,title:get("SUMMARY"),start,end,all_day,location:get("LOCATION"),description:get("DESCRIPTION"),recurring,editable,reminder});
+                    out.push(Event{href:href.into(),etag:etag.into(),uid,title:get("SUMMARY"),start,end,all_day,location:get("LOCATION"),description:get("DESCRIPTION"),recurring,editable,reminder,kind:kind.into(),status:get("STATUS")});
                 }else{bad+=1;}
                 ev=None;depth=0;
             }else if l.starts_with("BEGIN:"){depth+=1;}else if l.starts_with("END:"){depth-=1;}else if depth==1||depth==2&&l.starts_with("TRIGGER:"){v.push(l.clone());}
@@ -118,31 +150,40 @@ fn date_range(start:&str,end:&str)->Res<(String,String)>{
 #[derive(Serialize)]
 pub struct EventPage {events:Vec<Event>,skipped:usize}
 #[tauri::command]
-pub async fn calendar_events(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,calendar:String,start:String,end:String)->Res<EventPage>{
+pub async fn calendar_events(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,calendar:String,start:String,end:String,component:Option<String>)->Res<EventPage>{
     main_only(&window)?;let(a,p)=credentials(&core,&id)?;let root=dav_root(&a)?;let u=checked_url(&root,&calendar,"calendars",2)?;
     let (s,e)=date_range(&start,&end)?;
-    let query=format!(r#"<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data><c:expand start="{s}" end="{e}"/></c:calendar-data></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="{s}" end="{e}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#);
+    let component=component.as_deref().unwrap_or("VEVENT");if !matches!(component,"VEVENT"|"VTODO"|"VJOURNAL"){return Err("Unsupported calendar component".into());}
+    let expand=if component=="VEVENT"{format!(r#"<c:expand start="{s}" end="{e}"/>"#)}else{String::new()};
+    let query=format!(r#"<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data>{expand}</c:calendar-data></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="{component}"><c:time-range start="{s}" end="{e}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#);
     let (data,_)=dav(&core,&a,&p,u.clone(),"REPORT",Some("1"),Some(query),None).await?;
     let d=xml(&data)?;let mut events=Vec::new();let mut skipped=0;
     for r in responses(&d){let Some(h)=child(r,DAV,"href").and_then(|p|p.text())else{skipped+=1;continue};let Ok(item)=checked_url(&root,h,"calendars",3)else{skipped+=1;continue};if !item.path().starts_with(u.path()){skipped+=1;continue;}
         let Some(ics)=prop(r,CAL,"calendar-data").and_then(|p|p.text())else{skipped+=1;continue};
         let etag=prop(r,DAV,"getetag").and_then(|p|p.text()).unwrap_or("");
-        let (mut v,bad)=parse_events(ics,item.path(),etag);skipped+=bad;if unfold(ics).iter().any(|l|l.starts_with("RRULE:")||l.starts_with("RDATE:")){skipped+=1;}events.append(&mut v);
+        let (mut v,bad)=parse_events(ics,item.path(),etag);skipped+=bad;if unfold(ics).iter().any(|l|l.starts_with("RRULE:")||l.starts_with("RDATE:")){skipped+=1;}v.retain(|x|x.kind==component);events.append(&mut v);
         if events.len()>3000{return Err("Too many events for this range; choose a smaller calendar".into());}
     }Ok(EventPage{events,skipped})
 }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
-pub struct Draft {title:String,start:String,end:String,all_day:bool,location:String,description:String,reminder:Option<u32>}
+pub struct Draft {title:String,start:String,end:String,all_day:bool,location:String,description:String,reminder:Option<u32>,timezone:Option<String>}
 fn escape(s:&str)->String{s.replace('\\',"\\\\").replace("\r\n","\n").replace('\r',"\n").replace('\n',"\\n").replace(';',"\\;").replace(',',"\\,")}
 fn fold(l:&str)->String{let mut s=String::new();let mut len=0;for c in l.chars(){if len+c.len_utf8()>75{s.push_str("\r\n ");len=1;}s.push(c);len+=c.len_utf8();}s.push_str("\r\n");s}
+fn draft_time(value:&str,timezone:Option<&str>)->Res<DateTime<Utc>>{
+    if let Some(zone)=timezone{let tz:chrono_tz::Tz=zone.parse().map_err(|_|"Unsupported time zone")?;
+        let wall=NaiveDateTime::parse_from_str(value,"%Y-%m-%dT%H:%M").map_err(|_|"Invalid local time")?;
+        return tz.from_local_datetime(&wall).single().map(|v|v.with_timezone(&Utc)).ok_or("Local time is ambiguous or does not exist due to daylight saving; choose a different time or UTC".into());
+    }
+    DateTime::parse_from_rfc3339(value).map(|v|v.with_timezone(&Utc)).map_err(|_|"Invalid event time".into())
+}
 fn make_ics(d:&Draft,uid:&str,seq:u32)->Res<String>{
     if d.title.trim().is_empty()||d.title.len()>1024||d.location.len()>4096||d.description.len()>16000||[&d.title,&d.location,&d.description].iter().any(|s|s.chars().any(|c|c.is_control()&&c!='\n'&&c!='\r'&&c!='\t')){return Err("Invalid event text".into());}
     let (a,b,param)=if d.all_day{
         let a=NaiveDate::parse_from_str(&d.start,"%Y-%m-%d").map_err(|_|"Invalid start date")?;let b=NaiveDate::parse_from_str(&d.end,"%Y-%m-%d").map_err(|_|"Invalid end date")?;
         if b<=a||a.year()<1900||b.year()>2200{return Err("End date must be after start date".into());}(a.format("%Y%m%d").to_string(),b.format("%Y%m%d").to_string(),";VALUE=DATE")
     }else{
-        let a=DateTime::parse_from_rfc3339(&d.start).map_err(|_|"Invalid start time")?.with_timezone(&Utc);let b=DateTime::parse_from_rfc3339(&d.end).map_err(|_|"Invalid end time")?.with_timezone(&Utc);
+        let a=draft_time(&d.start,d.timezone.as_deref())?;let b=draft_time(&d.end,d.timezone.as_deref())?;
         if b<=a||a.year()<1900||b.year()>2200{return Err("End time must be after start time".into());}(a.format("%Y%m%dT%H%M%SZ").to_string(),b.format("%Y%m%dT%H%M%SZ").to_string(),"")
     };
     let mut lines=vec!["BEGIN:VCALENDAR".into(),"VERSION:2.0".into(),"PRODID:-//Talk Desktop RS//Calendar//EN".into(),"BEGIN:VEVENT".into(),format!("UID:{uid}"),format!("DTSTAMP:{}",Utc::now().format("%Y%m%dT%H%M%SZ")),format!("SEQUENCE:{seq}"),format!("DTSTART{param}:{a}"),format!("DTEND{param}:{b}"),format!("SUMMARY:{}",escape(&d.title)),format!("LOCATION:{}",escape(&d.location)),format!("DESCRIPTION:{}",escape(&d.description))];
@@ -164,7 +205,7 @@ pub async fn calendar_save(window:tauri::WebviewWindow,core:State<'_,Core>,id:St
     if !collections(&core,&a,&p).await?.iter().any(|c|c.href==u.path()&&c.writable){return Err("Calendar is read-only or unavailable".into());}
     match action.as_str(){
         "create"=>{if href.is_some()||etag.is_some(){return Err("Unexpected event address".into());}let key=Uuid::new_v4().to_string();let resource=u.join(&format!("{key}.ics")).map_err(|_|"Invalid event address")?;let ics=make_ics(&draft.ok_or("Missing event")?,&format!("{key}@talk-desktop-rs"),0)?;dav(&core,&a,&p,resource,"PUT",None,Some(ics),Some(("If-None-Match","*"))).await?;}
-        "edit"|"delete"=>{let resource=checked_url(&root,&href.ok_or("Missing event address")?,"calendars",3)?;if !resource.path().starts_with(u.path()){return Err("Event not in selected calendar".into());}let etag=etag.filter(|e|strong_etag(e)).ok_or("Refresh event before editing")?;
+        "edit"|"delete"=>{let resource=checked_url(&root,&href.ok_or("Missing event address")?,"calendars",3)?;if !resource.path().starts_with(u.path())||!resource.path().to_ascii_lowercase().ends_with(".ics"){return Err("Event not in selected calendar".into());}let etag=etag.filter(|e|strong_etag(e)).ok_or("Refresh event before editing")?;
             let (ics,current)=dav(&core,&a,&p,resource.clone(),"GET",None,None,None).await?;if current.as_deref()!=Some(etag.as_str()){return Err("Event changed on server; refresh first".into());}let(uid,seq)=owned(&ics,resource.path(),&etag)?;
             if action=="edit"{let ics=make_ics(&draft.ok_or("Missing event")?,&uid,seq.saturating_add(1))?;dav(&core,&a,&p,resource,"PUT",None,Some(ics),Some(("If-Match",&etag))).await?;}else{dav(&core,&a,&p,resource,"DELETE",None,None,Some(("If-Match",&etag))).await?;}
         }
@@ -174,8 +215,9 @@ pub async fn calendar_save(window:tauri::WebviewWindow,core:State<'_,Core>,id:St
 #[cfg(test)]
 mod tests{
     use super::*;
-    fn draft()->Draft{Draft{title:"Meeting, 中文\nBEGIN:VEVENT".into(),start:"2026-12-23T09:00:00+08:00".into(),end:"2026-12-23T10:00:00+08:00".into(),all_day:false,location:"Office".into(),description:"Notes; text".into(),reminder:Some(15)}}
+    fn draft()->Draft{Draft{title:"Meeting, 中文\nBEGIN:VEVENT".into(),start:"2026-12-23T09:00:00+08:00".into(),end:"2026-12-23T10:00:00+08:00".into(),all_day:false,location:"Office".into(),description:"Notes; text".into(),reminder:Some(15),timezone:None}}
     #[test]fn calendar_round_trip(){let uid=format!("{}@talk-desktop-rs",Uuid::nil());let s=make_ics(&draft(),&uid,0).unwrap();assert!(s.contains("DTSTART:20261223T010000Z"));let(v,b)=parse_events(&s,"/event.ics","\"abc\"");assert_eq!(b,0);assert_eq!(v.len(),1);assert_eq!(v[0].title,draft().title);assert_eq!(v[0].reminder,Some(15));assert!(owned(&s,"/event.ics","\"abc\"").is_ok());assert!(owned(&s.replace("SEQUENCE:0","RRULE:FREQ=DAILY"),"/event.ics","\"abc\"").is_err());}
+    #[test]fn event_duration_and_zones(){assert_eq!(duration_end("DTSTART;TZID=America/New_York","20260307T090000","P1D").unwrap(),"2026-03-08T13:00:00+00:00");assert_eq!(duration_end("DTSTART","20261223","P2D").unwrap(),"2026-12-25");assert!(duration_parts("PT").is_none());assert!(duration_parts("P1W2D").is_none());assert_eq!(draft_time("2026-12-23T09:00",Some("Asia/Shanghai")).unwrap().to_rfc3339(),"2026-12-23T01:00:00+00:00");assert!(draft_time("2026-03-08T02:30",Some("America/New_York")).is_err());assert!(draft_time("2026-11-01T01:30",Some("America/New_York")).is_err());let(v,bad)=parse_events("BEGIN:VTODO\r\nUID:task\r\nSUMMARY:Task\r\nDUE;VALUE=DATE:20261223\r\nEND:VTODO\r\nBEGIN:VEVENT\r\nUID:duration\r\nDTSTART:20261223T010000Z\r\nDURATION:PT2H\r\nEND:VEVENT\r\n","/a","");assert_eq!(bad,0);assert_eq!(v.len(),2);assert_eq!(v[0].kind,"VTODO");assert_eq!(v[1].end,"2026-12-23T03:00:00+00:00");}
     #[test]fn dav_properties(){let d=xml(r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/calendar/</d:href><d:propstat><d:prop><d:displayname>Personal</d:displayname><d:resourcetype><c:calendar/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat><d:propstat><d:prop><d:current-user-privilege-set><d:privilege><d:write/></d:privilege></d:current-user-privilege-set></d:prop><d:status>HTTP/1.1 403 Forbidden</d:status></d:propstat></d:response></d:multistatus>"#).unwrap();let r=responses(&d).next().unwrap();assert_eq!(prop(r,DAV,"displayname").unwrap().text(),Some("Personal"));assert!(prop(r,DAV,"current-user-privilege-set").is_none());assert!(xml("<html/>").is_err());}
     #[test]fn calendar_paths_and_dates(){let r=Url::parse("https://example.org/nc/remote.php/dav/").unwrap();assert!(checked_url(&r,"/nc/remote.php/dav/calendars/user/personal/","calendars",2).is_ok());assert!(checked_url(&r,"https://evil.org/nc/remote.php/dav/calendars/user/personal/","calendars",2).is_err());assert!(checked_url(&r,"/nc/remote.php/dav/calendars/user/a%2Fb/","calendars",2).is_err());assert!(checked_url(&r,"/nc/remote.php/dav/files/user/a/","calendars",2).is_err());assert!(date_range("2026-12-01T00:00:00Z","2027-03-01T00:00:00Z").is_err());assert_eq!(time("DTSTART;TZID=Asia/Shanghai","20261223T090000").unwrap().0,"2026-12-23T01:00:00+00:00");assert!(strong_etag("\"abc\""));assert!(!strong_etag("W/\"abc\""));}
 }

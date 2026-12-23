@@ -10,3 +10,5 @@
 #calStatus{min-height:20px;color:var(--muted);font-size:13px}
 @media(max-width:800px){#calendarDialog{padding:12px}.calLayout{gap:10px}.calDay{height:42px;padding:4px}.calAgendaPane{max-height:58vh}.calToolbar{gap:5px}.calToolbar button{padding:6px 9px}}
 @media(max-height:520px){.calDay{height:34px}.calAgendaPane{max-height:53vh}}
+
+.calZoneLabel{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}.calZoneLabel select{max-width:180px}.calForm select{width:100%;min-width:0;padding:7px}.calWarning{font-size:12px;color:var(--muted);overflow-wrap:anywhere}

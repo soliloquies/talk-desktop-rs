@@ -1,0 +1,7 @@
+# Calendar v1.7.1 acceptance
+
+- Default All calendars: compare personal, shared, birthday and subscribed calendars with the same account in Nextcloud. Filter by one calendar, confirm source names and colors, and verify read-only calendars cannot receive writes.
+- Check timed and all-day events, multi-day events, monthly/weekly repeat instances, exceptions and cancelled events; test dated tasks and journals on servers that expose those components. Undated tasks, custom unsupported VTIMEZONE definitions, unexpanded recurrences and server-rejected subscription queries are not full parity; results may be partial and should show the warning.
+- Set display zone to Asia/Shanghai and create a 09:00 event (01:00 UTC); switch to America/New_York and verify displayed time, daylight saving, all-day dates and account-specific persistence. Test a nonexistent and ambiguous DST wall time: save should fail clearly. Timed events are stored as UTC instants, not as a retained named TZID. Existing external/complex events remain read-only.
+- Hover a short or long incoming/outgoing message, then move directly to Reply, React or More without the bar disappearing. Repeat on a narrow window and using keyboard navigation.
+- The user reported previous v1.7.0 test items passed apart from calendar aggregation, time zone selection and hover reply. Recheck these on Windows 10/11 and Apple Silicon before claiming real-device acceptance.

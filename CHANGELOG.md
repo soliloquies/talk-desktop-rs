@@ -1,3 +1,11 @@
+## v1.7.1 — Calendar aggregation, time zones and reply controls
+
+- Default to all discovered account calendars, with individual filtering, source colors/names and an explicit writable destination for new events. Include shared, birthday and subscribed collections when exposed by CalDAV.
+- Display timed, all-day, multi-day and server-expanded recurring appointments, plus dated tasks and journals returned by supported collections. Report partial query failures and unhandled data rather than silently treating them as an empty calendar.
+- Add per-account display time-zone preference and per-event time-zone selector, defaulting to the device zone. Convert selected wall time in Rust, handle daylight saving explicitly and preserve all-day dates.
+- Anchor message actions to the bubble without a hover gap; enlarge Reply, React and More hit areas and preserve keyboard access.
+- Add regression coverage for aggregate sources, event types, time-zone payload, DST and reply pointer movement. External/complex event edits remain read-only.
+
 ## v1.7.0 — Native Nextcloud Calendar preview
 
 - Discover account-specific calendar collections through authenticated CalDAV, then query the month range with server-side recurrence expansion. Add an independent Calendar workspace with date navigation, day agenda and event details.
