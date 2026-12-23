@@ -127,8 +127,7 @@ async fn poll(app:&tauri::AppHandle){
  let desktop=app.state::<Desktop>();let core=app.state::<Core>();let accounts=core.accounts.lock().map(|a|a.clone()).unwrap_or_default();
  let mut jobs=Vec::new();
  for a in accounts{let app=app.clone();jobs.push(tauri::async_runtime::spawn(async move{
-   let core=app.state::<Core>();let Ok((a,pwd))=credentials(&core,&a.id)else{return;};
-   let result=tokio::time::timeout(Duration::from_secs(5),request(&core,&a,&pwd,Method::GET,"ocs/v2.php/apps/spreed/api/v4/room",&[],None)).await;
+   let core=app.state::<Core>();let result=tokio::time::timeout(Duration::from_secs(5),room_sync::fetch(&core,&a.id,false)).await;
    let Ok(Ok(data))=result else{return;};let Some(rooms)=data.as_array()else{return;};
    if account(&core,&a.id).is_err(){return;}
    let desktop=app.state::<Desktop>();let settings=desktop.settings.lock().map(|s|s.clone()).unwrap_or_default();

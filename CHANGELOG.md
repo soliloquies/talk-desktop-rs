@@ -1,3 +1,9 @@
+## v1.8.1 — Coalesced synchronization
+
+- Share account-scoped native conversation requests between notification polling and the WebView; reuse recent results for background refresh only, while explicit refreshes request fresh data.
+- Queue one follow-up for overlapping forced message refreshes and signaling events; immediately continue full incremental batches without waiting for the next timer.
+- Preserve account and room generation guards, read markers, periodic reconciliation and notification polling.
+
 ## v1.8.0 — Reaction correctness and less idle UI churn
 
 - Keep Talk reaction, revoked and deleted reaction records out of chat timelines, local/history search and thread displays. Retain their transport IDs for sync and pagination. Normal messages containing only an emoji remain visible.

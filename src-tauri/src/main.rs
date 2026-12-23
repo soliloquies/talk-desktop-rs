@@ -14,6 +14,7 @@ mod vault;
 mod signaling;
 mod message_tools;
 mod calendar;
+mod room_sync;
 use uuid::Uuid;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tauri_plugin_notification::NotificationExt;
@@ -23,7 +24,7 @@ type Res<T> = Result<T, String>;
 #[derive(Clone, Serialize, Deserialize)]
 struct Account { id: String, server: String, username: String }
 struct Pending { server: String, endpoint: Url, token: String, login: Url, started: Instant, launched: bool }
-struct Core { http: Client, accounts: Mutex<Vec<Account>>, pending: Mutex<HashMap<String, Pending>>, directory: PathBuf, cache_lock:Mutex<()>, vault:vault::Vault }
+struct Core { http: Client, accounts: Mutex<Vec<Account>>, pending: Mutex<HashMap<String, Pending>>, directory: PathBuf, cache_lock:Mutex<()>, room_sync:room_sync::Rooms, vault:vault::Vault }
 
 
 fn main_only(window:&tauri::WebviewWindow)->Res<()> {
@@ -168,17 +169,17 @@ fn remove_account(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Re
     let mut a=core.accounts.lock().map_err(|_|"State unavailable")?;
     let mut next=a.clone();next.retain(|x|x.id!=id);
     core.vault.delete(&id)?;
-    persist(&core,&next)?;*a=next;drop(a);cache::purge(&core,&id)
+    persist(&core,&next)?;*a=next;drop(a);core.room_sync.forget(&id);cache::purge(&core,&id)
 }
 fn room_path(token:&str)->Res<String>{
     if token.is_empty()||!token.chars().all(|c|c.is_ascii_alphanumeric()||c=='-'||c=='_'){return Err("Invalid conversation token".into());}
     Ok(format!("ocs/v2.php/apps/spreed/api/v1/chat/{token}"))
 }
 #[tauri::command]
-async fn list_rooms(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<Value>{
+async fn list_rooms(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,fresh:Option<bool>)->Res<Value>{
     main_only(&window)?;
-    let (a,pwd)=credentials(&core,&id)?;
-    let result=request(&core,&a,&pwd,Method::GET,"ocs/v2.php/apps/spreed/api/v4/room",&[],None).await?;cache::remember(&core,&id,None,&result,false);Ok(result)
+    let result=room_sync::fetch(&core,&id,fresh.unwrap_or(true)).await?;
+    cache::remember(&core,&id,None,&result,false);Ok(result)
 }
 #[tauri::command]
 async fn get_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,before:Option<u64>,mark_read:Option<bool>)->Res<Value>{
@@ -487,7 +488,7 @@ fn main(){
       startup::record("http-init");
       let http=Client::builder().redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(30)).user_agent(concat!("TalkDesktopRS/",env!("CARGO_PKG_VERSION"))).build()?;
-      app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory:directory.clone(),cache_lock:Mutex::new(()),vault:vault::Vault::default()});
+      app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory:directory.clone(),cache_lock:Mutex::new(()),room_sync:room_sync::Rooms::default(),vault:vault::Vault::default()});
       signaling::init(app.handle());
       viewer::init(app.handle());
       updater::init(app.handle());

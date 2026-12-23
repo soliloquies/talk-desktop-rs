@@ -4,7 +4,7 @@ const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
 const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;return n};
 const button=(text,action,cls,title)=>{const b=make("button",text,cls);b.type="button";if(title)b.title=title;b.onclick=action;return b};
 const fail=e=>typeof e==='string'?e:String(e?.message||e), notice=s=>{$("notice").textContent=s||""};
-let accounts=[],selected=null,token=null,generation=0,loginId=null,loginRun=0,filter="all",roomBusy=false,context=null,signature="",oldest=null,canOlder=true;
+let accounts=[],selected=null,token=null,generation=0,loginId=null,loginRun=0,filter="all",context=null,signature="",oldest=null,canOlder=true;
 let offlineRoom=false,historyWindow=false,followLatest=true,manualScrollUntil=0,historyJump=null,historyAnchor=null,deleteRequest=null;
 const offlineError=e=>fail(e)==="Network or TLS connection failed";
 function setOfflineRoom(value){offlineRoom=value;document.documentElement.dataset.offlineRoom=String(value);$("message").disabled=value;$("attachment").disabled=value;renderPending();}
@@ -95,19 +95,23 @@ function renderHome(){
  pane.replaceChildren(panel);
 }
 async function loadCaps(id){try{const c=await invoke("server_capabilities",{id});const f=c?.capabilities?.spreed?.features;if(Array.isArray(f))caps.set(id,f);if(selected===id){window.TalkExtras?.refresh();if(token)renderMessages();updateReceipts();}}catch{}}
-async function refreshRooms(){
- if(roomBusy)return;roomBusy=true;
+let roomRefresh=null,roomRefreshAgain=false;
+async function refreshRooms(fresh=true){
+ if(roomRefresh){if(fresh)roomRefreshAgain=true;return roomRefresh;}
+ roomRefresh=(async()=>{do{roomRefreshAgain=false;await fetchRooms(fresh);fresh=true;}while(roomRefreshAgain);})();
+ try{await roomRefresh;}finally{roomRefresh=null;}
+}
+async function fetchRooms(fresh){
  const before=JSON.stringify(accounts.map(a=>[a.id,roomsByAccount.get(a.id),errors.get(a.id)]));
- try{
   await Promise.all(accounts.map(async a=>{
    try{
-    const data=await invoke("list_rooms",{id:a.id});if(!accounts.some(x=>x.id===a.id)||!Array.isArray(data))return;
+    const data=await invoke("list_rooms",{id:a.id,fresh});if(!accounts.some(x=>x.id===a.id)||!Array.isArray(data))return;
     roomsByAccount.set(a.id,data);errors.delete(a.id);if(selected===a.id&&token&&!data.some(r=>r.token===token)){saveDraft();resetRoom();}
    }catch(e){if(!accounts.some(x=>x.id===a.id))return;errors.set(a.id,fail(e));if(offlineError(e)){try{const snap=await invoke("cached_rooms",{id:a.id});if(accounts.some(x=>x.id===a.id)&&Array.isArray(snap?.data)&&!roomsByAccount.has(a.id)){roomsByAccount.set(a.id,snap.data);errors.set(a.id,"Offline · saved "+new Date(snap.at*1000).toLocaleString());}}catch{}}else{if(/HTTP (401|403|404)|API error (401|403|404)/.test(fail(e)))void invoke("clear_cache",{id:a.id}).catch(()=>{});roomsByAccount.delete(a.id);if(selected===a.id){saveDraft();resetRoom();}}}
   }));
   const after=JSON.stringify(accounts.map(a=>[a.id,roomsByAccount.get(a.id),errors.get(a.id)]));
   if(before!==after){renderRail();renderRooms();updateReceipts();}
- }finally{roomBusy=false;}
+
 }
 function markActiveRoom(){window.TalkExtras?.refresh();const r=room();if(r){$("roomTitle").textContent=roomName(r);$("threadStatus").textContent=(r.hasCall?"Call in progress · ":"")+(r.type===1?"Direct message":"Conversation");$("star").textContent=r.isFavorite?"Remove from favorites":"Add to favorites";avatar($("headerAvatar"),selected,token,roomName(r));$("infoHeading").textContent=roomName(r);$("infoName").textContent=roomName(r);$("infoDescription").textContent=r.description||"";$("roomNotify").value=String(r.notificationLevel??0);$("notifySetting").hidden=!enabled("notification-levels");}}
 function saveDraft(){if(selected&&token&&!context)drafts.set(roomKey(selected,token),$("message").value);}
@@ -173,7 +177,7 @@ $("confirmDelete").onclick=async()=>{
   if(result?.id&&!historyWindow)mergeMessage(result);
   signature="";renderMessages({force:true});$("deleteDialog").close();deleteRequest=null;notice("Message deleted.");
  }catch(e){if(current(c)&&deleteRequest===req){const error=fail(e);$("deleteStatus").textContent=/HTTP 400|API error 400/.test(error)?"Server refused deletion (the message may be outside its deletion time limit). "+error:/HTTP 403|API error 403/.test(error)?"Deletion not permitted by server. "+error:error;$("confirmDelete").disabled=false;$("cancelDelete").disabled=false;}}
- finally{busyByGeneration.delete(c.g);}
+ finally{releaseTimeline(c);}
 };
 function openMessageLink(url){invoke("open_message_link",{url}).catch(e=>notice(fail(e)));}
 function setReceipt(el,m){const state=M.receipt(m,room(),caps.get(selected)?.includes("chat-read-status")===true&&!offlineRoom);el.textContent=state==="read"?"✓✓":"✓";el.classList.toggle("read",state==="read");el.title=state==="read"?"Read by participants sharing read status":"Sent to server · read status not confirmed";el.setAttribute("aria-label",el.title);}
@@ -230,9 +234,18 @@ function renderMessages({force=false,prepend=false}={}){
  $("jumpBottom").hidden=!historyWindow&&nearBottom();
 }
 let syncTicks=0;
-async function refreshMessages({older=false,force=false}={}){
+const queuedSync=new Map();
+function releaseTimeline(c){
+ busyByGeneration.delete(c.g);
+ const next=queuedSync.get(c.g);queuedSync.delete(c.g);
+ if(next!==undefined&&current(c)&&!historyJump&&!historyWindow)queueMicrotask(()=>{if(current(c))void refreshMessages({force:next,urgent:true});});
+}
+async function refreshMessages({older=false,force=false,urgent=false}={}){
  if(!selected||!token||historyJump||(historyWindow&&!older)||(older&&(offlineRoom||!oldest||!canOlder)))return;
- const c=nowRoom();if(busyByGeneration.has(c.g))return;busyByGeneration.add(c.g);
+ const c=nowRoom();if(busyByGeneration.has(c.g)){
+  if(!older&&(force||urgent))queuedSync.set(c.g,Boolean(force||queuedSync.get(c.g)));
+  return;
+ }busyByGeneration.add(c.g);
  try{
   const markRead=!older&&document.hasFocus()&&nearBottom();const last=allMessages.size?Math.max(...allMessages.keys()):0;const incremental=!offlineRoom&&!older&&!force&&last>0&&++syncTicks%5!==0;
   const response=incremental?await invoke("messages_since",{id:c.id,token:c.token,after:last,markRead}):await invoke("get_messages",{id:c.id,token:c.token,before:older?oldest:null,markRead});if(!current(c))return;const data=incremental?response:response?.items;if(!Array.isArray(data))throw Error("Unexpected message response");
@@ -240,12 +253,12 @@ async function refreshMessages({older=false,force=false}={}){
   // Reconcile newest page, including server-side deletes, while preserving loaded older history.
   if(!incremental&&!older&&data.length){const min=Math.min(...data.map(x=>Number(x.id)));const max=Math.max(...data.map(x=>Number(x.id)));const ids=new Set(data.map(x=>Number(x.id)));for(const k of allMessages.keys())if(k>=min&&k<=max&&!ids.has(k))allMessages.delete(k);}
   for(const m of [...data].sort((a,b)=>Number(a.id)-Number(b.id)))mergeMessage(m);
-  if(incremental&&data.length>=50)syncTicks=0;
+  if(incremental&&data.length>=50&&data.some(m=>Number(m.id)>last)){syncTicks=0;if(!queuedSync.has(c.g))queuedSync.set(c.g,false);}
   // Retain a bounded viewport without discarding the older page just fetched.
   if(allMessages.size>1000){const sorted=[...allMessages.keys()].sort((a,b)=>a-b);if(older){historyWindow=true;for(const k of sorted.slice(1000))allMessages.delete(k);}else{for(const k of sorted.slice(0,allMessages.size-1000))allMessages.delete(k);oldest=Math.min(...allMessages.keys());canOlder=true;}}
   renderMessages({prepend:older});reportReading();
  }catch(e){if(current(c)){if(offlineError(e)){setOfflineRoom(true);canOlder=false;try{if(!allMessages.size){const snap=await invoke("cached_messages",{id:c.id,token:c.token});if(!current(c))return;if(Array.isArray(snap?.data)){for(const m of [...snap.data].sort((a,b)=>Number(a.id)-Number(b.id)))mergeMessage(m);notice("Offline · saved "+new Date(snap.at*1000).toLocaleString());}else notice("Offline · no saved history");}else notice("Offline · showing last loaded messages");signature="";renderMessages({force:true});}catch{if(current(c))notice("Offline · saved history unavailable");}}else if(/HTTP (401|403|404)|API error (401|403|404)/.test(fail(e))){void invoke("clear_cache",{id:c.id}).catch(()=>{});allMessages.clear();signature="";setOfflineRoom(true);canOlder=false;renderMessages({force:true});notice(fail(e));}else notice(fail(e));}}
- finally{busyByGeneration.delete(c.g);}
+ finally{releaseTimeline(c);}
 }
 function highlightMessage(id){const target=$("messages").querySelector('[data-mid="'+id+'"]');if(!target)return false;followLatest=false;manualScrollUntil=0;target.scrollIntoView({block:"center"});$("jumpBottom").hidden=false;target.classList.add("highlightMessage");setTimeout(()=>target.classList.remove("highlightMessage"),1800);return true;}
 async function openHistoryMessage(id){
@@ -262,7 +275,7 @@ async function openHistoryMessage(id){
   oldest=d.next??null;canOlder=oldest!==null;$("messageSearch").value="";signature="";renderMessages({force:true});
   if(!highlightMessage(id))throw Error("Message is no longer visible (deleted or expired).");
   historyAnchor=id;reportReading();notice("");
- }catch(e){if(active())notice("Could not locate message: "+fail(e));}finally{busyByGeneration.delete(c.g);if(historyJump===job)historyJump=null;}
+ }catch(e){if(active())notice("Could not locate message: "+fail(e));}finally{if(historyJump===job)historyJump=null;releaseTimeline(c);}
 }
 async function reloadAccounts(id,reportReady=false){
  accounts=await invoke("accounts");if(id)selected=id;else if(!accounts.some(a=>a.id===selected))selected=accounts[0]?.id||null;resetRoom();renderRail();renderRooms();if(reportReady)await invoke("ui_ready");if(selected)loadCaps(selected);await refreshRooms();
@@ -362,7 +375,7 @@ function renderTyping(){clearTimeout(typingExpiry);const now=Date.now();for(cons
 function stopTyping(){clearTimeout(typingTimer);lastTyping=0;if(token)invoke("set_typing",{g:generation,typing:false}).catch(()=>{});}
 function notifyTyping(){if(!token||offlineRoom||!messageInput.value.trim()){stopTyping();return;}if(Date.now()-lastTyping>900){lastTyping=Date.now();invoke("set_typing",{g:generation,typing:true}).catch(()=>{});}clearTimeout(typingTimer);typingTimer=setTimeout(stopTyping,4000);}
 messageInput.addEventListener("blur",stopTyping);
-window.__TAURI__.event?.listen?.("talk-signal",({payload:p})=>{if(!p||!current(p))return;if(p.status){signalStatus=p.status;if(p.status!=="connected")typingPeers.clear();}if(typeof p.typing==="boolean"&&typeof p.peer==="string"){if(p.typing&&typingPeers.size<500)typingPeers.set(p.peer,{name:String(p.name||"Participant").slice(0,128),until:Date.now()+7000});else typingPeers.delete(p.peer);}renderTyping();if(p.refresh){void refreshMessages();void refreshRooms();}}).catch(()=>{});
+window.__TAURI__.event?.listen?.("talk-signal",({payload:p})=>{if(!p||!current(p))return;if(p.status){signalStatus=p.status;if(p.status!=="connected")typingPeers.clear();}if(typeof p.typing==="boolean"&&typeof p.peer==="string"){if(p.typing&&typingPeers.size<500)typingPeers.set(p.peer,{name:String(p.name||"Participant").slice(0,128),until:Date.now()+7000});else typingPeers.delete(p.peer);}renderTyping();if(p.refresh){void refreshMessages({urgent:true});void refreshRooms(false);}}).catch(()=>{});
 function reportReading(id=selected,t=token,bottom=!!t&&!historyWindow&&nearBottom()){
  const state=JSON.stringify([id,t,bottom]);if(state===readingSignature)return;readingSignature=state;
  invoke("reading_room",{id,token:t,atBottom:bottom}).catch(()=>{if(readingSignature===state)readingSignature="";});
@@ -542,5 +555,5 @@ $("installUpdate").onclick=installAvailableUpdate;$("settingsInstallUpdate").onc
 $("quitTalk").onclick=()=>{if(confirm("Quit Talk completely? Background notifications will stop."))invoke("quit_talk").catch(e=>notice(fail(e)));};
 loadAppVersion();
 setInterval(refreshDesktop,3000);refreshDesktop();setTimeout(()=>checkUpdate(),1500);setInterval(()=>checkUpdate(),6*60*60*1000);
-window.__TAURI__.event?.listen?.("rooms-changed",()=>{void refreshRooms();}).catch(()=>{});
-setInterval(refreshRooms,15000);setInterval(()=>refreshMessages(),3000);reloadAccounts(null,true).catch(e=>notice(fail(e)));
+window.__TAURI__.event?.listen?.("rooms-changed",()=>{void refreshRooms(false);}).catch(()=>{});
+setInterval(()=>refreshRooms(false),15000);setInterval(()=>refreshMessages(),3000);reloadAccounts(null,true).catch(e=>notice(fail(e)));
