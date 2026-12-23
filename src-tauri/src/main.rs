@@ -12,7 +12,6 @@ mod features;
 mod cache;
 mod vault;
 mod signaling;
-mod calls;
 use uuid::Uuid;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tauri_plugin_notification::NotificationExt;
@@ -198,12 +197,6 @@ async fn send_message(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,
     let mut body=serde_json::json!({"message":message}); if let Some(reply)=reply_to {body["replyTo"]=serde_json::json!(reply);}
     if let Some(r)=reference_id{if r.len()!=64||!r.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid message reference".into());}body["referenceId"]=serde_json::json!(r);}
     request(&core,&a,&pwd,Method::POST,&room_path(&token)?,&[],Some(body)).await
-}
-#[tauri::command]
-fn open_call(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String)->Res<()>{
-    main_only(&window)?;
-    room_path(&token)?;let a=account(&core,&id)?;
-    open::that(endpoint(&a,&format!("call/{token}"))?.as_str()).map_err(|_|"Could not open browser".into())
 }
 // The real server Talk UI runs in a separate, unprivileged, per-account webview.
 #[tauri::command]
@@ -497,7 +490,7 @@ fn main(){
       desktop::init(app.handle(),&directory);
       startup::record("setup-complete");
       Ok(())
-    }).invoke_handler(tauri::generate_handler![features::thread_messages,features::thread_list,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::map_preview,features::shared_items,features::shared_page,features::history_search,features::message_context,features::messages_since,features::member_action,features::call_readiness,calls::call_network_test,startup::ui_ready,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,open_call,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,video_file,upload_file,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,desktop::join_detected_call,updater::check_update,updater::install_update,updater::open_releases])
+    }).invoke_handler(tauri::generate_handler![features::thread_messages,features::thread_list,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::map_preview,features::shared_items,features::shared_page,features::history_search,features::message_context,features::messages_since,features::member_action,startup::ui_ready,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,video_file,upload_file,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,updater::check_update,updater::install_update,updater::open_releases])
        .run(tauri::generate_context!());
     if result.is_err(){
         startup::record("startup-failed");

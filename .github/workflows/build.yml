@@ -23,6 +23,10 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund
       - run: npm run check
+      - name: Validate release notes
+        run: |
+          python3 -m unittest discover -s tests -p test_release_notes.py
+          python3 scripts/release_notes.py "$(node -p 'require("./package.json").version')" CHANGELOG.md /tmp/release-notes.md
       - run: npm install --no-save --no-audit --no-fund playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/ui-smoke.cjs
@@ -142,5 +146,6 @@ jobs:
           fi
           python3 scripts/make_upgrade_launcher.py release
           (cd release && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -printf '%f\n' | sort | xargs -d '\n' sha256sum > SHA256SUMS.txt)
-          gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --notes-file CHANGELOG.md
+          python3 scripts/release_notes.py "$version" CHANGELOG.md release-notes.md
+          gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --notes-file release-notes.md
 

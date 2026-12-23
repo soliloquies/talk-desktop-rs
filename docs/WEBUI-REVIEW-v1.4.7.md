@@ -1,5 +1,7 @@
 # v1.4.7 — Local WebUI workspace review
 
+> Historical snapshot. The 2026-12-23 [approved product direction](PRODUCT-DIRECTION.md) supersedes the earlier live media and conference roadmap; notifications only.
+
 Reference: the user's official Talk Web screenshots, compared with their macOS v1.4.5 installed screenshot. The v1.4.6 published release remains the rollback baseline. The intent is equivalent workflows and density, independent RS branding and original geometry/icons; no upstream AGPL code/assets imported. Local WebView, no new external network access or dependencies. The Rust core and existing IPC commands are unchanged apart from version metadata.
 
 ## Scope

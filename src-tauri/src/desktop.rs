@@ -134,7 +134,7 @@ async fn poll(app:&tauri::AppHandle){
    let desktop=app.state::<Desktop>();let settings=desktop.settings.lock().map(|s|s.clone()).unwrap_or_default();
    if settings.calls_enabled{
     let n=desktop.calls.lock().map(|mut c|reconcile(&mut c,&a,rooms)).unwrap_or(0);
-    if n>0{let _=app.notification().builder().title("Talk Desktop RS").body(format!("{n} new active call(s) — open Talk to join")).show();}
+    if n>0{let _=app.notification().builder().title("Talk Desktop RS").body(format!("{n} new active call(s) or meeting(s) — open Talk for details")).show();}
    }
    let focused=app.get_webview_window("main").is_some_and(|w|w.is_visible().unwrap_or(false)&&w.is_focused().unwrap_or(false));
    let (fresh,changed)=desktop.unread.lock().map(|mut u|reconcile_unread(&mut u,&a,rooms,focused)).unwrap_or((0,false));
@@ -181,14 +181,6 @@ pub fn desktop_settings(window:tauri::WebviewWindow,calls_enabled:bool,tray_enab
 #[tauri::command]
 pub fn dismiss_call(window:tauri::WebviewWindow,id:String,token:String)->Res<()>{
  main_only(&window)?;window.app_handle().state::<Desktop>().calls.lock().map_err(|_|"Calls unavailable")?.alerts.remove(&(id,token));Ok(())
-}
-#[tauri::command]
-pub fn join_detected_call(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String)->Res<()>{
- main_only(&window)?;room_path(&token)?;let a=account(&core,&id)?;
- let d=window.app_handle().state::<Desktop>();if !d.calls.lock().map_err(|_|"Calls unavailable")?.alerts.contains_key(&(id.clone(),token.clone())){return Err("Call is no longer active".into());}
- // Use specific room URL: never redirect an already-open workspace away from a meeting.
- open::that(endpoint(&a,&format!("index.php/call/{token}"))?.as_str()).map_err(|_|"Could not open call")?;
- d.calls.lock().map_err(|_|"Calls unavailable")?.alerts.remove(&(id,token));Ok(())
 }
 #[cfg(test)]
 mod tests{

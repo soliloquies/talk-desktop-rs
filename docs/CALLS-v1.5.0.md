@@ -1,5 +1,7 @@
 # v1.5.0 handoff: call preparation
 
+> Historical snapshot. The 2026-12-23 [approved product direction](PRODUCT-DIRECTION.md) supersedes the earlier live media and conference roadmap; notifications only.
+
 ## Architecture
 - Rust: calls.rs gets scoped OCS signaling settings, sanitizes ICE configuration, and delegates authenticated HPB hello/bye to signaling.rs. No participant join or call mutation.
 - WebView: call-ui.js owns local capture and diagnostics; call.css styles the dialog. No remote description or media channel to a peer is created. TURN credentials are transient, not written to storage.

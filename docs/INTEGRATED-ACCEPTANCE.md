@@ -1,5 +1,7 @@
 # v1.3.0 integrated refactor — acceptance status
 
+> Historical snapshot. See the 2026-12-23 [approved product direction](PRODUCT-DIRECTION.md); native live media and conference controls are no longer in scope.
+
 This commit consolidates workstreams rather than releasing one build per roadmap row. It is an independent Rust/Tauri developer preview, **not full Nextcloud Talk Desktop parity**. A feature that opens the server workspace does not count as native completion.
 
 | Area | Bundled implementation | Remaining |

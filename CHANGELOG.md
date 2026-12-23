@@ -1,3 +1,10 @@
+## v1.5.1 — Notification-first scope and release notes
+
+- Remove the native call preparation UI, camera preview, live microphone/speaker tests and ICE diagnostics. Live audio/video, screen sharing and conference controls are explicitly out of scope.
+- Keep background active-call/meeting notifications, dismiss and conversation navigation, chat typing/signaling, voice messages and attachment playback. Notification clicks do not join calls.
+- Refocus the roadmap on Files/Calendar integration, system integration, sync and performance, signed automatic updates, and in-scope WebUI workflow parity.
+- Publish only the matching version section as GitHub Release notes; preserve the complete history in CHANGELOG.md.
+
 ## v1.5.0 — Native call preparation and connectivity diagnostics
 
 - In-app call setup with explicit camera/microphone activation, local preview, device selection, microphone level, and speaker test. Closing or changing conversation stops capture and pending results.

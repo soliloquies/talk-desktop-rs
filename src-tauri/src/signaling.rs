@@ -72,12 +72,6 @@ async fn hello(a:&Account,settings:&Value)->Res<(Socket,String)>{
  Ok((ws,own))
  
 }
-pub(super) async fn probe(a:&Account,settings:&Value)->Res<()>{
- let (mut ws,_)=hello(a,settings).await?;
- let _=send(&mut ws,json!({"type":"bye"})).await;
- let _=timeout(Duration::from_secs(1),ws.close(None)).await;
- Ok(())
-}
 async fn run(app:&tauri::AppHandle,rx:&mut watch::Receiver<Option<Target>>,t:&Target)->Res<()>{
  let core=app.state::<Core>();let (a,pwd)=credentials(&core,&t.id)?;
  let caps=request(&core,&a,&pwd,Method::GET,"ocs/v2.php/cloud/capabilities",&[],None).await?;

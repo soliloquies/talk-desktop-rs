@@ -1,3 +1,9 @@
+# Current scope: v1.5.1 and later
+
+- Verify no call preparation/camera/ICE panel. Incoming active call/meeting alerts, dismissal, and navigation to the correct account/chat still work without joining. Test muted calls, repeat calls and tray behavior on both OSes. Scheduled Calendar reminders are future work.
+- Voice messages and attachment media playback remain in scope. Live audio/video and screen sharing tests below are historical, not current release gates.
+- Verify current-version-only Release notes and that CHANGELOG.md retains all versions.
+
 # v1.0 device acceptance additions
 
 - Open two accounts on the same Nextcloud server, both Rust client and workspace. Verify each distinct login, simultaneous windows, separate cookies, and no cross-account content. Open another conversation while a workspace is already open: it focuses without interrupting the current meeting.

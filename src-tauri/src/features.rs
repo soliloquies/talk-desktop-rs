@@ -194,14 +194,6 @@ pub async fn member_action(window:tauri::WebviewWindow,core:State<'_,Core>,id:St
     let (a,pwd)=credentials(&core,&id)?;
     request(&core,&a,&pwd,method,&format!("{}/{suffix}",room_v4(&token)?),&[],Some(json!({"attendeeId":attendee_id}))).await
 }
-#[tauri::command]
-pub async fn call_readiness(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String)->Res<Value>{
-    main_only(&window)?;room_path(&token)?;
-    let (a,pwd)=credentials(&core,&id)?;
-    let settings=request(&core,&a,&pwd,Method::GET,"ocs/v2.php/apps/spreed/api/v3/signaling/settings",&[("token",&token)],None).await?;
-    // Deliberately never expose tickets, ICE usernames/passwords or signaling authentication data.
-    Ok(json!({"mode":settings["signalingMode"],"stunCount":settings["stunservers"].as_array().map_or(0,Vec::len),"turnCount":settings["turnservers"].as_array().map_or(0,Vec::len)}))
-}
 #[cfg(test)]
 mod tests{
     use super::*;
