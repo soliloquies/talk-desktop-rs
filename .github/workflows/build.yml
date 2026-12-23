@@ -126,6 +126,8 @@ jobs:
           python3 scripts/release_notes.py "$version" CHANGELOG.md release-notes.md
           if [[ "$tag" == "v1.9.1" ]]; then
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag — First Stable Release" --latest --notes-file release-notes.md
+          elif [[ "$tag" == "v1.9.2" ]]; then
+            gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag — Attachment Storage Fix" --latest --notes-file release-notes.md
           else
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --notes-file release-notes.md
           fi

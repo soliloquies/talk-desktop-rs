@@ -439,6 +439,56 @@ fn dav_url(a:&Account,parts:&[&str])->Res<Url>{
     {let mut s=u.path_segments_mut().map_err(|_|"Invalid WebDAV URL")?;s.pop_if_empty();s.push(&a.username);for p in parts {s.push(p);}}
     Ok(u)
 }
+// Use the local account's Talk capability, not a room-controlled URL/path.
+fn attachment_directory(capabilities:&Value)->Res<Vec<String>>{
+    let settings=&capabilities["capabilities"]["spreed"]["config"]["attachments"];
+    if settings["allowed"].as_bool()==Some(false){return Err("Talk attachments are disabled for this account".into());}
+    let raw=match settings.get("folder"){
+        None|Some(Value::Null)=>"/Talk",
+        Some(value)=>value.as_str().ok_or("Invalid Talk attachment folder")?,
+    };
+    if raw.is_empty()||raw.len()>1024{return Err("Invalid Talk attachment folder".into());}
+    if raw=="/"{return Ok(vec![]);}
+    let path=raw.strip_prefix('/').unwrap_or(raw);
+    let path=path.strip_suffix('/').unwrap_or(path);
+    if path.is_empty(){return Err("Invalid Talk attachment folder".into());}
+    let parts=path.split('/').map(safe_filename).collect::<Res<Vec<_>>>()?;
+    if parts.len()>32{return Err("Talk attachment folder is too deep".into());}
+    Ok(parts)
+}
+fn attachment_collision_name(name:&str,nonce:Uuid)->String{
+    let (stem,ext)=match name.rsplit_once('.'){
+        Some((stem,ext)) if !stem.is_empty()&&!ext.is_empty()&&ext.chars().count()<=20&&ext.len()<=32=>(stem,format!(".{ext}")),
+        _=>(name,String::new()),
+    };
+    let suffix=format!("-{}{ext}",nonce.simple());
+    let max_chars=180-suffix.chars().count();
+    let max_bytes=255-suffix.len();
+    let mut prefix=String::new();
+    for ch in stem.chars().take(max_chars){
+        if prefix.len()+ch.len_utf8()>max_bytes{break;}
+        prefix.push(ch);
+    }
+    format!("{prefix}{suffix}")
+}
+fn attachment_share_path(folder:&[String],name:&str)->String{
+    let mut path=folder.to_vec();path.push(name.to_owned());
+    format!("/{}",path.join("/"))
+}
+// Only called when PUT reported a missing parent. MKCOL 405 means that a
+// component may already exist; the subsequent conditional PUT still validates it.
+async fn ensure_attachment_directory(core:&Core,a:&Account,pwd:&str,folder:&[String])->Res<()>{
+    let mkcol=Method::from_bytes(b"MKCOL").map_err(|_|"Invalid method")?;
+    let parts:Vec<&str>=folder.iter().map(String::as_str).collect();
+    for end in 1..=parts.len(){
+        let r=core.http.request(mkcol.clone(),dav_url(a,&parts[..end])?).basic_auth(&a.username,Some(pwd))
+          .timeout(Duration::from_secs(120)).send().await.map_err(|_|"Could not create Talk attachment folder")?;
+        if !r.status().is_success()&&r.status()!=StatusCode::METHOD_NOT_ALLOWED{
+            return Err(format!("Create Talk attachment folder HTTP {}",r.status().as_u16()));
+        }
+    }
+    Ok(())
+}
 #[tauri::command]
 async fn upload_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,name:String,data:String,voice:Option<bool>)->Res<Value>{
     main_only(&window)?;
@@ -448,13 +498,29 @@ async fn upload_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,t
     let bytes=STANDARD.decode(data).map_err(|_|"Invalid file payload")?;
     if bytes.len()>LIMIT{return Err("Files must be at most 20 MiB".into());}
     let (a,pwd)=credentials(&core,&id)?;
-    let folder=format!("TalkRS-{}",Uuid::new_v4());
-    let mkcol=Method::from_bytes(b"MKCOL").map_err(|_|"Invalid method")?;
-    let r=core.http.request(mkcol,dav_url(&a,&[&folder])?).basic_auth(&a.username,Some(pwd.as_str())).timeout(Duration::from_secs(120)).send().await.map_err(|_|"Could not create attachment folder")?;
-    if !r.status().is_success(){return Err(format!("Create attachment folder HTTP {}",r.status().as_u16()));}
-    let path=format!("/{folder}/{name}");
-    let r=core.http.put(dav_url(&a,&[&folder,&name])?).basic_auth(&a.username,Some(pwd.as_str())).header("If-None-Match","*").header("Content-Type","application/octet-stream").timeout(Duration::from_secs(120)).body(bytes).send().await.map_err(|_|format!("Upload failed; inspect {folder} in Nextcloud Files"))?;
-    if !r.status().is_success(){return Err(format!("Upload HTTP {}; inspect {folder} in Files",r.status().as_u16()));}
+    let capabilities=request(&core,&a,&pwd,Method::GET,"ocs/v2.php/cloud/capabilities",&[],None).await?;
+    let folder=attachment_directory(&capabilities)?;
+    let mut candidate=name.clone();
+    let mut folder_checked=false;
+    let mut conflicts=0;
+    let path=loop{
+        let mut parts:Vec<&str>=folder.iter().map(String::as_str).collect();parts.push(&candidate);
+        let path=attachment_share_path(&folder,&candidate);
+        // Conditional PUT protects existing attachments, including concurrent uploads.
+        let r=core.http.put(dav_url(&a,&parts)?).basic_auth(&a.username,Some(pwd.as_str()))
+            .header("If-None-Match","*").header("Content-Type","application/octet-stream")
+            .timeout(Duration::from_secs(120)).body(bytes.clone()).send().await
+            .map_err(|_|format!("Upload status unknown; inspect {path} in Nextcloud Files before retrying"))?;
+        let status=r.status();
+        if status.is_success(){break path;}
+        if status==StatusCode::PRECONDITION_FAILED&&conflicts<3{
+            conflicts+=1;candidate=attachment_collision_name(&name,Uuid::new_v4());continue;
+        }
+        if (status==StatusCode::CONFLICT||status==StatusCode::NOT_FOUND)&&!folder_checked&&!folder.is_empty(){
+            folder_checked=true;ensure_attachment_directory(&core,&a,pwd.as_str(),&folder).await?;continue;
+        }
+        return Err(format!("Upload HTTP {}; inspect {path} in Files",status.as_u16()));
+    };
     let mut share=serde_json::json!({"shareType":10,"shareWith":token,"path":path});
     if voice.unwrap_or(false){share["talkMetaData"]=Value::String("{\"messageType\":\"voice-message\"}".into());}
     request(&core,&a,&pwd,Method::POST,"ocs/v2.php/apps/files_sharing/api/v1/shares",&[],Some(share)).await.map_err(|e|format!("File uploaded, but sharing failed ({e}). File is saved at {path}."))
@@ -526,5 +592,29 @@ mod tests{
  #[test]fn custom_port_and_subdirectory(){assert_eq!(base("https://cloud.example:8443/nc").unwrap().join("ocs/v2.php").unwrap().as_str(),"https://cloud.example:8443/nc/ocs/v2.php");}
  #[test]fn reject_unsafe_url(){for u in ["http://example.com","https://user:pass@example.com","https://example.com/#x","https://example.com/?a=b"]{assert!(base(u).is_err());}}
  #[test]fn file_names(){assert!(safe_filename("中文.txt").is_ok());assert!(safe_filename("../file").is_err());assert!(safe_filename("evil\\file").is_err());}
+ #[test]fn talk_attachment_directory_settings(){
+  let caps=|folder:Value,allowed:bool|serde_json::json!({"capabilities":{"spreed":{"config":{"attachments":{"folder":folder,"allowed":allowed}}}}});
+  assert_eq!(attachment_directory(&serde_json::json!({})).unwrap(),vec!["Talk".to_string()]);
+  assert_eq!(attachment_directory(&caps(serde_json::json!("/Talk"),true)).unwrap(),vec!["Talk".to_string()]);
+  assert_eq!(attachment_directory(&caps(serde_json::json!("/Chats/共享 附件/"),true)).unwrap(),vec!["Chats".to_string(),"共享 附件".to_string()]);
+  assert_eq!(attachment_directory(&caps(serde_json::json!("/"),true)).unwrap(),Vec::<String>::new());
+  for folder in ["","//Talk","/Talk//photos","/Talk/../Other","/Talk/./photos","https://other.example/a","/Talk\\Other"]{
+   assert!(attachment_directory(&caps(serde_json::json!(folder),true)).is_err(),"{folder}");
+  }
+  assert!(attachment_directory(&caps(serde_json::json!("/Talk"),false)).is_err());
+  assert!(attachment_directory(&caps(serde_json::json!(1),true)).is_err());
+ }
+ #[test]fn attachment_name_collision_and_path(){
+  let nonce=Uuid::parse_str("123e4567-e89b-12d3-a456-426614174000").unwrap();
+  assert_eq!(attachment_collision_name("photo.jpg",nonce),"photo-123e4567e89b12d3a456426614174000.jpg");
+  let original=format!("{}.png","图".repeat(175));
+  let name=attachment_collision_name(&original,nonce);
+  assert!(name.ends_with(".png")&&name.len()<=255&&safe_filename(&name).is_ok());
+  let folder=vec!["Talk".to_string()];
+  assert_eq!(attachment_share_path(&folder,"photo.jpg"),"/Talk/photo.jpg");
+  assert_eq!(attachment_share_path(&[],"photo.jpg"),"/photo.jpg");
+  let a=Account{id:"a".into(),server:"https://cloud.example:8443/nc/".into(),username:"alice".into()};
+  assert_eq!(dav_url(&a,&["Talk","photo #1.jpg"]).unwrap().as_str(),"https://cloud.example:8443/nc/remote.php/dav/files/alice/Talk/photo%20%231.jpg");
+ }
  #[test]fn room_token_validation(){assert!(room_path("abc123").is_ok());assert!(room_path("../secret").is_err());}
 }
