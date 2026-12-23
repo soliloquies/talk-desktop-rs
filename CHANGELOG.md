@@ -1,3 +1,10 @@
+## v1.9.2 — Talk attachment storage fix
+
+- Store uploaded chat photos, videos, files and voice messages in the account's configured Talk attachment folder (default `/Talk`) rather than creating one `TalkRS-UUID` root folder per upload. Create the configured directory only if it is missing.
+- Keep original names where available; use conditional WebDAV PUT and a unique suffix on collision, retaining extensions for common file types. Never overwrite a prior file. Share the actual uploaded path; voice metadata and 20 MiB limit remain unchanged.
+- Preserve earlier `TalkRS-*` folders and shares; no migration, deletion or modification of historical attachments. Real server verification remains required.
+- Formal maintenance release gated on Windows/macOS and UI CI; upgrade test baseline advances to the published v1.9.1 EXE.
+
 ## v1.9.1 — Desktop polish and manual installation
 
 - First formal release of this independent client, authorized by the owner; published only after the required CI build and smoke gates succeed. Previous previews remain immutable. Windows unsigned / macOS ad-hoc signing and real-device acceptance limitations remain.

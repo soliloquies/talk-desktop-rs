@@ -2,7 +2,7 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v1.9.1 — first formal release** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [latest development handoff](docs/HANDOFF-v1.9.1.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v1.9.2 — maintenance release** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [latest development handoff](docs/HANDOFF-v1.9.2.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Native account-scoped Nextcloud CalDAV calendar: month and daily agenda, details, new timed/all-day events and server VALARM reminders; safe conditional editing/deletion of supported RS-created events. Other/recurring/invitation events are read-only in this release.
@@ -10,7 +10,7 @@ Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Taur
 - Account-specific unread counters, starred/unread filters, compact responsive layout, appearance setting, and loaded-message search.
 - Text history, replies, edit/delete own messages and searchable emoji reactions and reactor lists, copy text, same-account text forwarding, silent text sends and server message reminders; capability-gated where detected.
 - Direct/group creation, favorites, mark unread, member list, invite by server user ID.
-- Rich object placeholder resolution, authenticated conversation avatars and raster image previews. Files open in the system browser. Upload files up to 20 MiB using WebDAV and Talk OCS file share. Upload creates a unique folder in Files to avoid overwritten data; a failed share may leave an uploaded file.
+- Rich object placeholder resolution, authenticated conversation avatars and raster image previews. Files open in the system browser. Upload files up to 20 MiB using WebDAV and Talk OCS file share. Uploads use the account's configured Talk attachment folder (default `/Talk`). The original filename is preferred; conditional PUT prevents overwrites and a collision gets a unique suffix; a failed share may leave an uploaded file.
 - Optional generic desktop notifications while app remains running. No push notification background daemon.
 - Full Talk workspace launches the actual HTTPS server Talk UI in a separate, isolated web window for each account. Sign in independently; browser fallback remains for external SSO and popups. The separate workspace is not a supported RS live-call feature.
 - Image viewer: thumbnail by default, original fetched through authenticated WebDAV only on zoom or explicit request, max 32 MiB. No original preview data persisted by the viewer.
@@ -27,7 +27,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri -- build
 ```
 
-See docs/TESTING.md for device tests. CI builds both platforms and publishes a versioned release only if EXE/MSI/DMG are all uploaded and all build and smoke gates pass. v1.9.1 is the first non-prerelease and is designated latest; prior previews remain unchanged. Real-device acceptance is separate from CI. macOS packages use ad-hoc code signing and CI validates the shipped DMG signature, ARM64 architecture and copied-app startup. They are not Apple Developer ID signed or notarized; macOS may still require per-app approval. Windows installers are unsigned and may trigger SmartScreen. Verify SHA256 and test before rollout. Never disable system-wide protection. The Windows NSIS template is derived from Tauri bundler 2.11.1 (MIT; see [license](src-tauri/nsis/LICENSE-MIT)); CLI is pinned to 2.13.1 to match its template includes.
+See docs/TESTING.md for device tests. CI builds both platforms and publishes a versioned release only if EXE/MSI/DMG are all uploaded and all build and smoke gates pass. v1.9.1 was the first non-prerelease; v1.9.2 is the formal maintenance release. Prior releases remain unchanged. Real-device acceptance is separate from CI. macOS packages use ad-hoc code signing and CI validates the shipped DMG signature, ARM64 architecture and copied-app startup. They are not Apple Developer ID signed or notarized; macOS may still require per-app approval. Windows installers are unsigned and may trigger SmartScreen. Verify SHA256 and test before rollout. Never disable system-wide protection. The Windows NSIS template is derived from Tauri bundler 2.11.1 (MIT; see [license](src-tauri/nsis/LICENSE-MIT)); CLI is pinned to 2.13.1 to match its template includes.
 
 ## Identity
 Talk Desktop RS is independent and unofficial. The Modern Blue speech-bubble icon is original and intentionally distinguished from Nextcloud's official trademark artwork; no affiliation implied. See https://nextcloud.com/trademarks/ and https://github.com/nextcloud/talk-desktop/blob/main/REUSE.toml. Nextcloud APIs used for interoperability. Source remains private; license selection pending.
