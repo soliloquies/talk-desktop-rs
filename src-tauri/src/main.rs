@@ -188,9 +188,10 @@ async fn get_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,
     let offset=before.unwrap_or(0).to_string();
     let mut q=vec![("lookIntoFuture","0"),("limit","50"),("setReadMarker",if before.is_some()||!mark_read.unwrap_or(false){"0"}else{"1"})];
     if before.is_some(){q.push(("lastKnownMessageId",&offset));}
-    let (result,header)=request_with_cursor(&core,&a,&pwd,Method::GET,&room_path(&token)?,&q,None).await?;
-    let rows=result.as_array().ok_or("Unexpected messages response")?;let next=features::older_cursor(rows,header,before);
-    if before.is_some()&&!rows.is_empty()&&next.is_none(){return Err("History cursor did not advance; retry".into());}
+    let (mut result,header)=request_with_cursor(&core,&a,&pwd,Method::GET,&room_path(&token)?,&q,None).await?;
+    let rows=result.as_array_mut().ok_or("Unexpected messages response")?;
+    if let Some(b)=before{let nonempty=!rows.is_empty();rows.retain(|m|m["id"].as_u64().is_some_and(|id|id>0&&id<b));if nonempty&&rows.is_empty(){return Err("History cursor did not advance; retry".into());}}
+    let next=features::older_cursor(rows,header,before);
     if before.is_none(){cache::remember(&core,&id,Some(&token),&result,false);}Ok(serde_json::json!({"items":result,"next":next}))
 }
 #[tauri::command]

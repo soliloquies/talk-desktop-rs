@@ -81,3 +81,26 @@ test("reaction snapshots merge idempotently into loaded originals and preserve r
  M.mergeMessage(rows,{id:6,systemMessage:"reaction",parent:{id:1}});
  assert.deepEqual(rows.get(1).reactions,{});
 });
+
+test("media LRU uses byte and item budgets, expiry, and per-key removal",()=>{
+ let now=0;const c=new M.MediaCache(2,12,100,()=>now);
+ c.set("a:1","aaa");c.set("b:1","bbb");assert.equal(c.bytes,12);
+ assert.equal(c.get("a:1"),"aaa");c.set("a:2","ccc");
+ assert.equal(c.get("b:1"),undefined);assert.equal(c.get("a:1"),"aaa");
+ c.set("a:1","x");assert.equal(c.bytes,8);
+ c.set("large","0123456789");assert.equal(c.size,2);
+ now=101;assert.equal(c.get("a:1"),undefined);
+ assert.equal(c.delete("a:2"),true);assert.equal(c.bytes,0);
+});
+test("bounded work starts at most four accounts and processes them all",async()=>{
+ let active=0,peak=0;const completed=[];
+ await M.boundedEach(Array.from({length:20},(_,i)=>i),4,async i=>{
+  active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,1));completed.push(i);active--;
+ });
+ assert.equal(peak,4);assert.equal(completed.length,20);assert.equal(new Set(completed).size,20);
+});
+test("performance samples are bounded and percentiles use elapsed milliseconds",()=>{
+ const r=new M.TimingSamples(4);for(let i=1;i<=6;i++)r.add("sync",i);
+ r.add("sync",NaN);r.add("sync",-10);
+ assert.deepEqual(r.summary(),{sync:{samples:4,p50_ms:4,p95_ms:6}});
+});

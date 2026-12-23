@@ -128,7 +128,7 @@ fn in_date_range(m:&Value,from:Option<u64>,until:Option<u64>)->bool{
     m["timestamp"].as_u64().is_some_and(|t|from.is_none_or(|a|t>=a)&&until.is_none_or(|b|t<b))
 }
 // Each cursor depends on the previous response. Return the first page immediately,
- // then use a short adaptive time budget instead of speculative parallel fetching.
+// then use a short adaptive time budget instead of speculative parallel fetching.
 fn history_batch_done(initial:bool,pages:usize,elapsed:Duration)->bool{
     pages >= (if initial {1} else {5}) || (pages > 0 && elapsed >= Duration::from_millis(350))
 }
@@ -148,7 +148,7 @@ pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:S
         if cursor.is_some(){q.push(("lastKnownMessageId",&offset));}
         let (page,header)=match request_with_cursor(&core,&a,&pwd,Method::GET,&path,&q,None).await {
             Ok(v)=>v,
-            Err(_) if i>0=>break, // keep completed pages; next invocation retries this cursor
+            Err(e) if i>0&&e=="Network or TLS connection failed"=>break, // keep completed pages; retry this cursor
             Err(e)=>return Err(e)
         };
         let rows=page.as_array().ok_or("Unexpected message response")?;
@@ -158,7 +158,7 @@ pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:S
             if in_date_range(m,from_ts,until_ts)&&(needle.is_empty()||m["message"].as_str().unwrap_or("").to_lowercase().contains(&needle)||m["messageParameters"].as_object().is_some_and(|p|p.values().any(|v|v["name"].as_str().unwrap_or("").to_lowercase().contains(&needle)))){matches.push(m.clone());}
         }
         let next=older_cursor(rows,header,cursor);
-        if !rows.is_empty()&&next.is_none(){return Err("History cursor did not advance; retry".into());}
+        if !rows.is_empty()&&(next.is_none()||!rows.iter().any(|m|m["id"].as_u64().is_some_and(|id|id>0&&cursor.is_none_or(|c|id<c)))){return Err("History cursor did not advance; retry".into());}
         cursor=next;
         if cursor.is_none()||history_batch_done(before.is_none(),i+1,started.elapsed()){break;}
     }

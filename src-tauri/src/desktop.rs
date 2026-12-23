@@ -1,5 +1,6 @@
 // Native process owns background call discovery, independent of hidden webview timers.
 use super::*;
+use futures_util::stream::{self,StreamExt};
 use tauri::{Emitter,menu::{Menu,MenuItem},tray::{TrayIconBuilder,TrayIconEvent,MouseButton,MouseButtonState}};
 use std::collections::HashSet;
 #[derive(Clone,Serialize,Deserialize)]
@@ -125,8 +126,7 @@ fn update_badges(app:&tauri::AppHandle,force:bool){
 }
 async fn poll(app:&tauri::AppHandle){
  let desktop=app.state::<Desktop>();let core=app.state::<Core>();let accounts=core.accounts.lock().map(|a|a.clone()).unwrap_or_default();
- let mut jobs=Vec::new();
- for a in accounts{let app=app.clone();jobs.push(tauri::async_runtime::spawn(async move{
+ stream::iter(accounts).for_each_concurrent(4,|a|async move{
    let core=app.state::<Core>();let result=tokio::time::timeout(Duration::from_secs(5),room_sync::fetch(&core,&a.id,false)).await;
    let Ok(Ok(data))=result else{return;};let Some(rooms)=data.as_array()else{return;};
    if account(&core,&a.id).is_err(){return;}
@@ -142,8 +142,7 @@ async fn poll(app:&tauri::AppHandle){
     let _=app.notification().builder().title("Talk Desktop RS").body(format!("{fresh} new unread message(s)")).show();
     if let Some(w)=app.get_webview_window("main"){if !focused{let _=w.request_user_attention(Some(tauri::UserAttentionType::Critical));}}
    }
- }));}
- for j in jobs{let _=j.await;}
+ }).await;
  let ids:HashSet<_>=core.accounts.lock().map(|a|a.iter().map(|a|a.id.clone()).collect()).unwrap_or_default();
  if let Ok(mut c)=desktop.calls.lock(){c.baseline.retain(|id,_|ids.contains(id));c.alerts.retain(|(id,_),_|ids.contains(id));}
  if let Ok(mut u)=desktop.unread.lock(){u.accounts.retain(|id,_|ids.contains(id));}

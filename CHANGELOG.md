@@ -1,3 +1,10 @@
+## v1.8.3 — Bounded media and multi-account resource use
+
+- Use an expiring account-scoped raster LRU with constant-time byte accounting, at most 150 entries and a conservative 24 MiB encoded string budget. Cap preview work at four in-flight and 128 queued; cancel stale queued room media and invalidate cache/failures/in-flight results on account removal or cache clear. Fetch message avatars only near the viewport.
+- Limit frontend and native room polling to four accounts at once. Prioritize the selected account in the frontend, render changed account summaries without waiting for slow accounts, skip identical call alert DOM updates, and suspend desktop-state IPC while hidden (native notifications continue).
+- Add session-local elapsed-time diagnostics (process/UI ready, successful command p50/p95, timeline rendering, estimated encoded media memory). No content, account identifiers, network destinations or error strings in the report; no automatic upload.
+- Harden older history against repeated/non-progressing rows; preserve existing encrypted offline snapshot format and installer identity.
+
 ## v1.8.2 — Responsive history and pagination
 
 - Return the first history page immediately, then scan up to five dependent pages with a 350 ms between-page budget and at most two concurrent native searches. Preserve completed pages when a later request fails.

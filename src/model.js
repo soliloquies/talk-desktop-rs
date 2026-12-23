@@ -40,5 +40,23 @@
  const location=m=>{for(const v of Object.values(m?.messageParameters||{})){if(v?.type!=="geo-location"&&v?.type!=="location")continue;const a=v.latitude,b=v.longitude;if(!["number","string"].includes(typeof a)||!["number","string"].includes(typeof b)||String(a).trim()===""||String(b).trim()==="")continue;const lat=Number(a),lon=Number(b);if(Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180)return {lat,lon,name:String(v.name||"Location")};}return null;};
  const mapLink=p=>"https://www.openstreetmap.org/?mlat="+p.lat+"&mlon="+p.lon+"#map=18/"+p.lat+"/"+p.lon;
  const confirmedSend=(item,m)=>!!item.referenceId&&item.referenceId===m?.referenceId&&m?.actorType==="users"&&m.actorId===item.actorId;
- const api={isReactionEvent,isTimelineMutation,mergeMessage,confirmedSend,dateBounds,inRange,location,mapLink,nextCursor,threadRoot,receipt,pollId,text,files,preview,isSystem,own,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
+ // Bounded, expiring LRU for raster data. String length is charged as UTF-16
+ // bytes (a conservative upper bound even on engines using one-byte strings).
+ class MediaCache {
+  constructor(maxEntries=150,maxBytes=24*1024*1024,ttl=5*60*1000,clock=Date.now){this.entries=new Map();this.bytes=0;Object.assign(this,{maxEntries,maxBytes,ttl,clock});}
+  get size(){return this.entries.size;}
+  keys(){return this.entries.keys();}
+  delete(key){const old=this.entries.get(key);if(!old)return false;this.bytes-=old.bytes;return this.entries.delete(key);}
+  get(key){const old=this.entries.get(key);if(!old)return undefined;if(old.expires<=this.clock()){this.delete(key);return undefined;}this.entries.delete(key);this.entries.set(key,old);return old.value;}
+  set(key,value){this.delete(key);if(typeof value!=="string")return;const bytes=value.length*2;if(bytes>this.maxBytes)return;this.entries.set(key,{value,bytes,expires:this.clock()+this.ttl});this.bytes+=bytes;while(this.size>this.maxEntries||this.bytes>this.maxBytes)this.delete(this.keys().next().value);}
+ }
+ async function boundedEach(items,limit,work){
+  let next=0;await Promise.all(Array.from({length:Math.min(items.length,limit)},async()=>{while(next<items.length){const i=next++;await work(items[i]);}}));
+ }
+ class TimingSamples {
+  constructor(cap=120){this.cap=cap;this.samples=new Map();}
+  add(name,elapsed){if(!Number.isFinite(elapsed)||elapsed<0)return;let v=this.samples.get(name);if(!v){v=[];this.samples.set(name,v);}v.push(elapsed);if(v.length>this.cap)v.shift();}
+  summary(){return Object.fromEntries([...this.samples].map(([name,v])=>{const a=[...v].sort((x,y)=>x-y),pct=p=>Math.round(a[Math.max(0,Math.ceil(a.length*p)-1)]);return [name,{samples:a.length,p50_ms:pct(.5),p95_ms:pct(.95)}];}));}
+ }
+ const api={MediaCache,boundedEach,TimingSamples,isReactionEvent,isTimelineMutation,mergeMessage,confirmedSend,dateBounds,inRange,location,mapLink,nextCursor,threadRoot,receipt,pollId,text,files,preview,isSystem,own,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
 })(typeof window!=="undefined"?window:globalThis);
