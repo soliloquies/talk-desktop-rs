@@ -24,7 +24,7 @@ type Res<T> = Result<T, String>;
 #[derive(Clone, Serialize, Deserialize)]
 struct Account { id: String, server: String, username: String }
 struct Pending { server: String, endpoint: Url, token: String, login: Url, started: Instant, launched: bool }
-struct Core { http: Client, accounts: Mutex<Vec<Account>>, pending: Mutex<HashMap<String, Pending>>, directory: PathBuf, cache_lock:Mutex<()>, room_sync:room_sync::Rooms, vault:vault::Vault }
+struct Core { http: Client, accounts: Mutex<Vec<Account>>, pending: Mutex<HashMap<String, Pending>>, directory: PathBuf, cache_lock:Mutex<()>, room_sync:room_sync::Rooms, history_slots:tokio::sync::Semaphore, vault:vault::Vault }
 
 
 fn main_only(window:&tauri::WebviewWindow)->Res<()> {
@@ -190,6 +190,7 @@ async fn get_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,
     if before.is_some(){q.push(("lastKnownMessageId",&offset));}
     let (result,header)=request_with_cursor(&core,&a,&pwd,Method::GET,&room_path(&token)?,&q,None).await?;
     let rows=result.as_array().ok_or("Unexpected messages response")?;let next=features::older_cursor(rows,header,before);
+    if before.is_some()&&!rows.is_empty()&&next.is_none(){return Err("History cursor did not advance; retry".into());}
     if before.is_none(){cache::remember(&core,&id,Some(&token),&result,false);}Ok(serde_json::json!({"items":result,"next":next}))
 }
 #[tauri::command]
@@ -488,7 +489,7 @@ fn main(){
       startup::record("http-init");
       let http=Client::builder().redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(30)).user_agent(concat!("TalkDesktopRS/",env!("CARGO_PKG_VERSION"))).build()?;
-      app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory:directory.clone(),cache_lock:Mutex::new(()),room_sync:room_sync::Rooms::default(),vault:vault::Vault::default()});
+      app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory:directory.clone(),cache_lock:Mutex::new(()),room_sync:room_sync::Rooms::default(),history_slots:tokio::sync::Semaphore::new(2),vault:vault::Vault::default()});
       signaling::init(app.handle());
       viewer::init(app.handle());
       updater::init(app.handle());

@@ -127,19 +127,30 @@ fn in_date_range(m:&Value,from:Option<u64>,until:Option<u64>)->bool{
     if from.is_none()&&until.is_none(){return true;}
     m["timestamp"].as_u64().is_some_and(|t|from.is_none_or(|a|t>=a)&&until.is_none_or(|b|t<b))
 }
+// Each cursor depends on the previous response. Return the first page immediately,
+ // then use a short adaptive time budget instead of speculative parallel fetching.
+fn history_batch_done(initial:bool,pages:usize,elapsed:Duration)->bool{
+    pages >= (if initial {1} else {5}) || (pages > 0 && elapsed >= Duration::from_millis(350))
+}
 #[tauri::command]
 pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,search:String,before:Option<u64>,from_ts:Option<u64>,until_ts:Option<u64>)->Res<Value>{
     main_only(&window)?;
     let needle=search.trim().to_lowercase();
     if needle.chars().count()>200||(needle.is_empty()&&from_ts.is_none()&&until_ts.is_none()){return Err("Enter a search term or date range".into());}
     if from_ts.zip(until_ts).is_some_and(|(a,b)|a>=b){return Err("Invalid date range".into());}
+    let _permit=core.history_slots.acquire().await.map_err(|_|"History search unavailable")?;
     let (a,pwd)=credentials(&core,&id)?;let path=room_path(&token)?;
+    let started=Instant::now();
     let mut cursor=before;let mut matches=Vec::new();let mut scanned=0;let mut seen=std::collections::HashSet::new();
-    for _ in 0..5 {
+    for i in 0..5 {
         let offset=cursor.unwrap_or(0).to_string();
         let mut q=vec![("lookIntoFuture","0"),("limit","50"),("setReadMarker","0")];
         if cursor.is_some(){q.push(("lastKnownMessageId",&offset));}
-        let (page,header)=request_with_cursor(&core,&a,&pwd,Method::GET,&path,&q,None).await?;
+        let (page,header)=match request_with_cursor(&core,&a,&pwd,Method::GET,&path,&q,None).await {
+            Ok(v)=>v,
+            Err(_) if i>0=>break, // keep completed pages; next invocation retries this cursor
+            Err(e)=>return Err(e)
+        };
         let rows=page.as_array().ok_or("Unexpected message response")?;
         for m in rows {
             let Some(mid)=m["id"].as_u64() else{continue;};if cursor.is_some_and(|c|mid>=c)||!seen.insert(mid){continue;}scanned+=1;
@@ -149,8 +160,10 @@ pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:S
         let next=older_cursor(rows,header,cursor);
         if !rows.is_empty()&&next.is_none(){return Err("History cursor did not advance; retry".into());}
         cursor=next;
-        if cursor.is_none(){break;}
+        if cursor.is_none()||history_batch_done(before.is_none(),i+1,started.elapsed()){break;}
     }
+    account(&core,&id)?;
+    matches.sort_by_key(|m|std::cmp::Reverse(m["id"].as_u64().unwrap_or(0)));
     Ok(json!({"matches":matches,"scanned":scanned,"next":cursor,"truncated":cursor.is_some()}))
 }
 fn context_page(data:Value,message_id:u64)->Res<Value>{
@@ -198,6 +211,12 @@ pub async fn member_action(window:tauri::WebviewWindow,core:State<'_,Core>,id:St
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn history_budget_returns_first_page_and_limits_later_batches(){
+        assert!(history_batch_done(true,1,Duration::ZERO));
+        assert!(!history_batch_done(false,1,Duration::from_millis(349)));
+        assert!(history_batch_done(false,1,Duration::from_millis(350)));
+        assert!(history_batch_done(false,5,Duration::ZERO));
+    }
     #[test]fn context_requires_exact_target_and_uses_oldest_id(){
         let page=context_page(json!([{"id":321},{"id":300},{"id":299},{"id":300}]),300).unwrap();
         assert_eq!(page["next"],299);assert_eq!(page["items"].as_array().unwrap().len(),3);

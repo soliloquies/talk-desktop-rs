@@ -1,3 +1,9 @@
+## v1.8.2 — Responsive history and pagination
+
+- Return the first history page immediately, then scan up to five dependent pages with a 350 ms between-page budget and at most two concurrent native searches. Preserve completed pages when a later request fails.
+- Batch result insertion into DOM fragments and yield between batches without a fixed 140 ms delay; preserve pause/resume, filtering and generation checks.
+- Queue an earlier-page click during live synchronization and report a non-advancing history cursor instead of treating it as the end.
+
 ## v1.8.1 — Coalesced synchronization
 
 - Share account-scoped native conversation requests between notification polling and the WebView; reuse recent results for background refresh only, while explicit refreshes request fresh data.

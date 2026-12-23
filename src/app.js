@@ -234,16 +234,18 @@ function renderMessages({force=false,prepend=false}={}){
  $("jumpBottom").hidden=!historyWindow&&nearBottom();
 }
 let syncTicks=0;
-const queuedSync=new Map();
+const queuedSync=new Map(),queuedOlder=new Set();
 function releaseTimeline(c){
  busyByGeneration.delete(c.g);
  const next=queuedSync.get(c.g);queuedSync.delete(c.g);
+ const older=queuedOlder.delete(c.g);
+ if(older&&current(c)&&!historyJump&&!offlineRoom&&oldest&&canOlder){if(next!==undefined)queuedSync.set(c.g,next);queueMicrotask(()=>{if(current(c))void refreshMessages({older:true});});return;}
  if(next!==undefined&&current(c)&&!historyJump&&!historyWindow)queueMicrotask(()=>{if(current(c))void refreshMessages({force:next,urgent:true});});
 }
 async function refreshMessages({older=false,force=false,urgent=false}={}){
  if(!selected||!token||historyJump||(historyWindow&&!older)||(older&&(offlineRoom||!oldest||!canOlder)))return;
  const c=nowRoom();if(busyByGeneration.has(c.g)){
-  if(!older&&(force||urgent))queuedSync.set(c.g,Boolean(force||queuedSync.get(c.g)));
+  if(older)queuedOlder.add(c.g);else if(force||urgent)queuedSync.set(c.g,Boolean(force||queuedSync.get(c.g)));
   return;
  }busyByGeneration.add(c.g);
  try{
@@ -336,10 +338,10 @@ async function showSharedType(type,label){
  function start(runAll){try{range=controls.read();}catch(e){progress.update("error",fail(e));return;}serial++;disconnectShared();loading=false;ended=false;next=null;scanned=0;seen.clear();list.replaceChildren();needle=query.value.trim().toLowerCase();auto=runAll;searchMode=runAll;error="";paint();void load(serial);}
  filterForm.onsubmit=e=>{e.preventDefault();start(true);};
  async function load(run){if(loading||ended||run!==serial||!detailActive(c,seq))return;loading=true;error="";paint();try{
- const before=next,d=await invoke("shared_page",{id:c.id,token:c.token,objectType:type,before});if(run!==serial||!detailActive(c,seq))return;if(!Array.isArray(d?.items))throw Error("Unexpected shared items response");scanned+=d.items.length;
- for(const m of d.items){const mid=Number(m.id);if(!Number.isSafeInteger(mid)||mid<=0||seen.has(mid)||!M.inRange(m,range)||needle&&!([M.text(m),...M.files(m).map(f=>f.name),M.location(m)?.name||""].join(" ").toLowerCase().includes(needle)))continue;seen.add(mid);list.append(sharedRow(m,type,c));}
+ const before=next,d=await invoke("shared_page",{id:c.id,token:c.token,objectType:type,before});if(run!==serial||!detailActive(c,seq))return;if(!Array.isArray(d?.items))throw Error("Unexpected shared items response");scanned+=d.items.length;const fragment=document.createDocumentFragment();
+ for(const m of d.items){const mid=Number(m.id);if(!Number.isSafeInteger(mid)||mid<=0||seen.has(mid)||!M.inRange(m,range)||needle&&!([M.text(m),...M.files(m).map(f=>f.name),M.location(m)?.name||""].join(" ").toLowerCase().includes(needle)))continue;seen.add(mid);fragment.append(sharedRow(m,type,c));}list.append(fragment);
  const cursor=M.nextCursor(d.next,before);if(d.next!=null&&cursor===null)throw Error("Shared history cursor did not advance");next=cursor;ended=next===null;
- }catch(e){if(run===serial&&detailActive(c,seq)){auto=false;error="Could not load earlier items: "+fail(e);}}finally{if(run===serial&&detailActive(c,seq)){loading=false;paint();if(auto&&!ended)setTimeout(()=>{if(auto)void load(run);},140);}}}
+ }catch(e){if(run===serial&&detailActive(c,seq)){auto=false;error="Could not load earlier items: "+fail(e);}}finally{if(run===serial&&detailActive(c,seq)){loading=false;paint();if(auto&&!ended)setTimeout(()=>{if(auto)void load(run);},0);}}}
  const pane=document.querySelector(".infoBody");pane.scrollTop=0;pane.onscroll=()=>{if(detailActive(c,seq)&&!ended&&!searchMode&&!error&&pane.scrollHeight-pane.scrollTop-pane.clientHeight<180)void load(serial);};await load(serial);
 }
 async function loadShared(){disconnectShared();document.querySelector(".infoBody").onscroll=null;const c=nowRoom(),seq=++detailSerial,root=$("sharedContent");root.replaceChildren(make("p","Loading shared items…"));if(caps.has(c.id)&&!caps.get(c.id).includes("rich-object-list-media")){root.replaceChildren(make("p","Shared history is not supported by this server."));return;}
@@ -352,9 +354,9 @@ $("sideHistoryForm").onsubmit=e=>{e.preventDefault();const c=nowRoom(),seq=++his
  const progress=RSHistory.progress(status,more,pause);root.replaceChildren(progress.box,list,empty);let cursor=null,scanned=0,loading=false,ended=false,auto=true,error="";const seen=new Set();
  function active(){return current(c)&&seq===historySerial&&detailMode==="history"&&!$("infoPanel").hidden;}
  function paint(){progress.update(error?"error":ended?"done":auto?"searching":"paused",error||seen.size+" matches · "+scanned+" messages checked"+(ended?" · End of available history":""));more.hidden=ended||auto;more.disabled=loading;more.textContent=error?"Retry search":"Search earlier messages";pause.hidden=ended;pause.textContent=auto?"Pause":"Resume search";empty.hidden=!(ended&&!seen.size);}
- async function load(){if(loading||ended||!active())return;loading=true;error="";paint();try{const before=cursor,d=await invoke("history_search",{id:c.id,token:c.token,search:q,before,...range});if(!active())return;if(!Array.isArray(d?.matches))throw Error("Unexpected search response");scanned+=Number(d.scanned)||0;for(const m of d.matches){const id=Number(m.id);if(!Number.isSafeInteger(id)||id<=0||seen.has(id)||M.isTimelineMutation(m)||!M.inRange(m,range))continue;seen.add(id);const row=make("div",null,"historyResult");row.append(make("strong",m.actorDisplayName||"Participant"),make("small",dateOf(m.timestamp).toLocaleDateString([],{year:"numeric",month:"short",day:"numeric"})));const body=make("div");window.TalkRich.render(M.text(m),body,m.markdown!==false,openMessageLink);row.append(body);if(M.files(m).length||M.location(m))row.append(sharedRow(m,"file",c));row.append(button("Show in chat",()=>openHistoryMessage(id),"sideMore"));list.append(row);}
+ async function load(){if(loading||ended||!active())return;loading=true;error="";paint();try{const before=cursor,d=await invoke("history_search",{id:c.id,token:c.token,search:q,before,...range});if(!active())return;if(!Array.isArray(d?.matches))throw Error("Unexpected search response");scanned+=Number(d.scanned)||0;const fragment=document.createDocumentFragment();for(const m of d.matches){const id=Number(m.id);if(!Number.isSafeInteger(id)||id<=0||seen.has(id)||M.isTimelineMutation(m)||!M.inRange(m,range))continue;seen.add(id);const row=make("div",null,"historyResult");row.append(make("strong",m.actorDisplayName||"Participant"),make("small",dateOf(m.timestamp).toLocaleDateString([],{year:"numeric",month:"short",day:"numeric"})));const body=make("div");window.TalkRich.render(M.text(m),body,m.markdown!==false,openMessageLink);row.append(body);if(M.files(m).length||M.location(m))row.append(sharedRow(m,"file",c));row.append(button("Show in chat",()=>openHistoryMessage(id),"sideMore"));fragment.append(row);}list.append(fragment);
  const next=M.nextCursor(d.next,before);if(d.next!=null&&next===null)throw Error("Search cursor did not advance");cursor=next;ended=cursor===null;
- }catch(e){if(active()){auto=false;error=fail(e);}}finally{loading=false;if(active()){paint();if(auto&&!ended)setTimeout(()=>{if(auto)void load();},140);}}}void load();};
+ }catch(e){if(active()){auto=false;error=fail(e);}}finally{loading=false;if(active()){paint();if(auto&&!ended)setTimeout(()=>{if(auto)void load();},0);}}}void load();};
 $("detailShared").onclick=()=>showDetails("shared");$("detailHistory").onclick=()=>showDetails("history");$("detailMembers").onclick=()=>showDetails("members");
 function closeDetails(){$("infoPanel").hidden=true;detailSerial++;historySerial++;disconnectShared();if(detailMode==="history")$("sideHistoryResults").replaceChildren();}
 $("details").onclick=()=>{$("infoPanel").hidden?showDetails():closeDetails();};$("closeInfo").onclick=closeDetails;
