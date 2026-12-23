@@ -4,6 +4,7 @@
 - Create timed and all-day appointments, descriptions, locations and optional server-side VALARM display reminders; edit/delete supported simple RS-created events with ETag conflict protection.
 - Preserve read-only, recurring and invitation event safety: complex or externally created appointments are shown but not overwritten. No native meeting controls, attendee scheduling or background calendar reminder service.
 - Add same-origin and path validation, bounded XML responses, timezone conversion, iCalendar escaping and regression coverage. Real Nextcloud and device acceptance remains required.
+- Fix the Rust path-segment reference comparison that blocked the initial Windows/macOS build; keep all CalDAV path restrictions and native test gates.
 
 ## v1.6.0 — WebUI messaging workflow alignment
 

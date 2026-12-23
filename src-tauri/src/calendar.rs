@@ -14,7 +14,7 @@ fn checked_url(root:&Url, href:&str, kind:&str, depth:usize)->Res<Url>{
     if !same_origin(root,&u)||u.query().is_some()||u.fragment().is_some()||!u.path().starts_with(&prefix){return Err("Calendar address is outside this server".into());}
     let tail=u.path()[prefix.len()..].trim_end_matches('/');
     let parts:Vec<_>=tail.split('/').collect();
-    if parts.len()!=depth||parts.iter().any(|p|{let l=p.to_ascii_lowercase();p.is_empty()||p=="."||p==".."||p.contains('\\')||l.contains("%2f")||l.contains("%5c")||l.contains("%2e")||l.contains("%25")}){return Err("Invalid calendar resource path".into());}
+    if parts.len()!=depth||parts.iter().any(|&p|{let l=p.to_ascii_lowercase();p.is_empty()||p=="."||p==".."||p.contains('\\')||l.contains("%2f")||l.contains("%5c")||l.contains("%2e")||l.contains("%25")}){return Err("Invalid calendar resource path".into());}
     if (kind=="calendars"&&depth<3||kind=="principals/users")&&!u.path().ends_with('/'){u.path_segments_mut().map_err(|_|"Invalid calendar collection")?.push("");}
     if kind=="calendars"&&depth==3&&!u.path().to_ascii_lowercase().ends_with(".ics"){return Err("Invalid event resource".into());}
     Ok(u)
