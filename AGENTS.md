@@ -11,3 +11,5 @@
 - Preserve upgrade compatibility: Windows same install scope, bundle identifier and credential service; run the previous-to-new installer upgrade test before release. Never distribute unsigned automatic updates.
 
 - Priorities: in-scope WebUI workflow alignment, Calendar, performance, then desktop integration and signed updates. No independent Files manager or file synchronization; keep chat attachment operations.
+
+- Every development iteration must commit a versioned docs/HANDOFF-vX.Y.Z.md (or update that version’s handoff when fixing CI) with base commit, scope, changes, tests/evidence, known limitations, real-environment acceptance and next steps. Keep CHANGELOG and version metadata aligned; distinguish pending CI from passed tests.

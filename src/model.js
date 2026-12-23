@@ -4,6 +4,26 @@
  const files=m=>Object.values(m?.messageParameters||{}).filter(v=>v&&typeof v==="object"&&v.type==="file"&&/^\d+$/.test(String(v.id))).map(v=>({id:Number(v.id),name:String(v.name||"File"),mime:String(v.mimetype||v.mimeType||""),size:Number(v.size||0)}));
  const preview=m=>{const f=files(m);return f.length?"📎 "+f.map(x=>x.name).join(", "):text(m).replace(/\s+/g," ");};
  const isSystem=m=>m?.messageType==="system"||m?.isSystemMessage===true;
+ // Talk reaction records are transport events, not standalone chat messages.
+ const isReactionEvent=m=>["reaction","reaction_deleted","reaction_revoked"].includes(m?.systemMessage);
+ const isTimelineMutation=m=>isReactionEvent(m)||["message_deleted","message_edited"].includes(m?.systemMessage);
+ const mergeMessage=(rows,m)=>{
+  const id=Number(m?.id);if(!Number.isSafeInteger(id)||id<=0)return;
+  rows.set(id,m); // Retain transport IDs for incremental sync and pagination.
+  const p=m.parent,pid=Number(p?.id),original=rows.get(pid);
+  if(!Number.isSafeInteger(pid)||pid<=0||pid===id||!original)return;
+  if(m.systemMessage==="message_deleted"){
+   rows.set(pid,{id:pid,timestamp:original.timestamp,messageType:"comment_deleted",message:"Message deleted"});
+  }else if(m.systemMessage==="message_edited"&&p.message!=null)rows.set(pid,p);
+  else if(isReactionEvent(m)&&!p.deleted&&!isTimelineMutation(original)&&original.messageType!=="comment_deleted"){
+   // A revoke can target another event. Only update a loaded real message.
+   // Replace server totals, never increment/decrement locally (replays may repeat).
+   const full=typeof p.message==="string"&&typeof p.actorType==="string";
+   if((p.reactions&&typeof p.reactions==="object")||full){
+    rows.set(pid,{...original,reactions:p.reactions||{},reactionsSelf:Array.isArray(p.reactionsSelf)?p.reactionsSelf:[]});
+   }
+  }
+ };
  const own=(m,a)=>m?.actorType==="users"&&String(m.actorId)===String(a?.username);
  const visible=(rooms,filter,query)=>rooms.filter(r=>(filter==="archived"?!!r.isArchived:!r.isArchived)&&(filter!=="unread"||Number(r.unreadMessages)>0)&&(filter!=="favorite"||r.isFavorite)&&String(r.displayName||r.name||"").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(!!b.isFavorite)-Number(!!a.isFavorite)||Number(b.lastActivity||0)-Number(a.lastActivity||0));
  const shouldNotify=r=>{const level=Number(r.notificationLevel??0);return level===1||(level===0&&Number(r.type)===1)||((level===2||level===0)&&!!r.unreadMention);};
@@ -20,5 +40,5 @@
  const location=m=>{for(const v of Object.values(m?.messageParameters||{})){if(v?.type!=="geo-location"&&v?.type!=="location")continue;const a=v.latitude,b=v.longitude;if(!["number","string"].includes(typeof a)||!["number","string"].includes(typeof b)||String(a).trim()===""||String(b).trim()==="")continue;const lat=Number(a),lon=Number(b);if(Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180)return {lat,lon,name:String(v.name||"Location")};}return null;};
  const mapLink=p=>"https://www.openstreetmap.org/?mlat="+p.lat+"&mlon="+p.lon+"#map=18/"+p.lat+"/"+p.lon;
  const confirmedSend=(item,m)=>!!item.referenceId&&item.referenceId===m?.referenceId&&m?.actorType==="users"&&m.actorId===item.actorId;
- const api={confirmedSend,dateBounds,inRange,location,mapLink,nextCursor,threadRoot,receipt,pollId,text,files,preview,isSystem,own,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
+ const api={isReactionEvent,isTimelineMutation,mergeMessage,confirmedSend,dateBounds,inRange,location,mapLink,nextCursor,threadRoot,receipt,pollId,text,files,preview,isSystem,own,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
 })(typeof window!=="undefined"?window:globalThis);

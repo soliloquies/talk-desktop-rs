@@ -56,3 +56,28 @@ test('pending message matches exact server reference and own actor, never only t
  assert.equal(M.confirmedSend(p,{referenceId:"abc",actorId:"other",actorType:"users"}),false);
  assert.equal(M.confirmedSend({referenceId:null},{message:"same"}),false);
 });
+
+test("reaction transport events stay hidden but ordinary emoji and real system notices remain visible",()=>{
+ for(const kind of ["reaction","reaction_deleted","reaction_revoked"]){
+  assert.ok(M.isTimelineMutation({systemMessage:kind,message:"😂",messageType:"system"}));
+ }
+ assert.equal(M.isTimelineMutation({message:"😂",messageType:"comment"}),false);
+ assert.equal(M.isTimelineMutation({systemMessage:"call_ended",messageType:"system"}),false);
+});
+test("reaction snapshots merge idempotently into loaded originals and preserve replies",()=>{
+ const original={id:1,actorType:"users",message:"hello",parent:{id:99},reactions:{"😂":1},reactionsSelf:["😂"]};
+ const rows=new Map([[1,original]]);
+ const event={id:2,systemMessage:"reaction",parent:{id:1,reactions:{"😂":2},reactionsSelf:["😂"]}};
+ M.mergeMessage(rows,event);M.mergeMessage(rows,event);
+ assert.deepEqual(rows.get(1).reactions,{"😂":2});
+ assert.deepEqual(rows.get(1).parent,{id:99});
+ assert.equal(rows.get(2),event);
+ M.mergeMessage(rows,{id:3,systemMessage:"reaction_revoked",parent:{id:1,reactions:{},reactionsSelf:[]}});
+ assert.deepEqual(rows.get(1).reactions,{});assert.deepEqual(rows.get(1).reactionsSelf,[]);
+ M.mergeMessage(rows,{id:4,systemMessage:"reaction_deleted",parent:{id:2,reactions:{"😂":8}}});
+ assert.equal(rows.get(2),event);
+ M.mergeMessage(rows,{id:5,systemMessage:"reaction",parent:{id:777,reactions:{"😂":1}}});
+ assert.equal(rows.has(777),false);
+ M.mergeMessage(rows,{id:6,systemMessage:"reaction",parent:{id:1}});
+ assert.deepEqual(rows.get(1).reactions,{});
+});

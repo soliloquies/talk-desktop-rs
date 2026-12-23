@@ -1,3 +1,10 @@
+## v1.8.0 — Reaction correctness and less idle UI churn
+
+- Keep Talk reaction, revoked and deleted reaction records out of chat timelines, local/history search and thread displays. Retain their transport IDs for sync and pagination. Normal messages containing only an emoji remain visible.
+- Merge reaction totals and the current user's selections from authoritative parent snapshots into loaded messages; replaying the same event does not double-count. Apply the same display logic to cached history without inventing counts for incomplete snapshots.
+- Avoid rebuilding the conversation list/account rail on unchanged polling results, and skip identical timeline reconciliation before reading layout or recreating message/media nodes. Capability and offline changes still invalidate the timeline.
+- Preserve calendar, account isolation, media-on-demand, installer identity and dual-platform CI gates. This is the first performance iteration, not a claim of measured end-to-end latency or reduced native CPU/memory.
+
 ## v1.7.1 — Calendar aggregation, time zones and reply controls
 
 - Default to all discovered account calendars, with individual filtering, source colors/names and an explicit writable destination for new events. Include shared, birthday and subscribed collections when exposed by CalDAV.

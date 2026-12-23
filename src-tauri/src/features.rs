@@ -143,6 +143,7 @@ pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:S
         let rows=page.as_array().ok_or("Unexpected message response")?;
         for m in rows {
             let Some(mid)=m["id"].as_u64() else{continue;};if cursor.is_some_and(|c|mid>=c)||!seen.insert(mid){continue;}scanned+=1;
+            if matches!(m["systemMessage"].as_str(),Some("reaction"|"reaction_deleted"|"reaction_revoked"|"message_edited"|"message_deleted")){continue;}
             if in_date_range(m,from_ts,until_ts)&&(needle.is_empty()||m["message"].as_str().unwrap_or("").to_lowercase().contains(&needle)||m["messageParameters"].as_object().is_some_and(|p|p.values().any(|v|v["name"].as_str().unwrap_or("").to_lowercase().contains(&needle)))){matches.push(m.clone());}
         }
         let next=older_cursor(rows,header,cursor);
