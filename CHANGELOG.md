@@ -1,5 +1,6 @@
 ## v1.9.1 — Desktop polish and manual installation
 
+- First formal release of this independent client, authorized by the owner; published only after the required CI build and smoke gates succeed. Previous previews remain immutable. Windows unsigned / macOS ad-hoc signing and real-device acceptance limitations remain.
 - Windows setup EXE detects same-scope NSIS installs, locks the previous directory, skips the uninstall choice and preserves app data; refuses to migrate MSI, downgrade, or overwrite a running app. When running, quit from Settings/tray and retry. No extra launcher or /UPDATE argument required.
 - Remove the application updater plugin, commands, startup/background checks, update banners and controls, signed feed CI and manifest/launcher generation. Keep version display and manually downloaded EXE/MSI/DMG with SHA256SUMS.
 - Adopt the Modern Blue application icon; dedicated antialiased tray icons, monochrome macOS template and contrast-separated unread indicator; retain Windows taskbar overlay and macOS Dock badge.

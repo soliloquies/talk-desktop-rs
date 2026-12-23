@@ -1,4 +1,4 @@
-name: Build desktop preview
+name: Build desktop release
 on:
   push:
     branches: [main]
@@ -100,7 +100,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: binaries
-      - name: Publish versioned preview
+      - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -112,18 +112,21 @@ jobs:
             echo "Tag does not match package version"; exit 1
           fi
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "$tag already exists; immutable preview preserved. Bump version to publish again."
+            echo "$tag already exists; immutable release preserved. Bump version to publish again."
             exit 0
           fi
           mkdir release
           find binaries -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' \) -exec cp {} release/ \;
-          # GitHub release assets normalize spaces; use the same exact names for hashes,
-          # update manifests and launchers before publishing.
+          # GitHub normalizes spaces in release assets; hash the exact published names.
           python3 -c 'from pathlib import Path; root=Path("release"); [(p.rename(p.with_name(p.name.replace(" ", ".")))) for p in root.iterdir() if " " in p.name]'
           test "$(find release -name '*.dmg' | wc -l)" -ge 1
           test "$(find release -name '*.exe' | wc -l)" -ge 1
           test "$(find release -name '*.msi' | wc -l)" -ge 1
           (cd release && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -printf '%f\n' | sort | xargs -d '\n' sha256sum > SHA256SUMS.txt)
           python3 scripts/release_notes.py "$version" CHANGELOG.md release-notes.md
-          gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --notes-file release-notes.md
+          if [[ "$tag" == "v1.9.1" ]]; then
+            gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag — First Stable Release" --latest --notes-file release-notes.md
+          else
+            gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --notes-file release-notes.md
+          fi
 
