@@ -201,15 +201,16 @@ function makeMessage(m,prev){
  const poll=M.pollId(m);if(poll)bubble.append(button("View poll",()=>window.TalkExtras?.viewPoll(poll)));
  if(!text&&!files.length&&!poll&&!location)bubble.append(document.createTextNode("[Unsupported message type]"));el.append(bubble);
  if(text&&text.length<=80&&!text.includes("\n")&&!files.length&&!m.parent&&!threadId&&!poll&&!location&&!bubble.querySelector("pre"))bubble.classList.add("shortBubble");
- const time=make("div",dateOf(m.timestamp).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})+(m.lastEditTimestamp?" · edited":""),"messageTime");if(mine){const receipt=make("span",null,"receipt");receipt.dataset.messageId=String(m.id);setReceipt(receipt,m);time.append(receipt);}bubble.append(time);
+ const time=make("div",dateOf(m.timestamp).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})+(m.lastEditTimestamp?" · edited":"")+(m.silent?" · silent":""),"messageTime");if(mine){const receipt=make("span",null,"receipt");receipt.dataset.messageId=String(m.id);setReceipt(receipt,m);time.append(receipt);}bubble.append(time);
  const actions=make("div",null,"messageActions");
  
  const actionIcon=(name,icon,fn,cls)=>{const b=button(null,fn,cls,name);b.setAttribute("aria-label",name);b.append(window.RSIcon(icon));return b;};
  actions.append(actionIcon("Reply","reply",()=>contextMessage(m,"reply")));
- if(enabled("reactions")){const picker=make("div",null,"reactionPicker");picker.hidden=true;for(const emoji of emojis)picker.append(button(emoji,()=>{picker.hidden=true;messageAction(m,(m.reactionsSelf||[]).includes(emoji)?"unreact":"react",emoji)}));actions.append(actionIcon("React","smile",()=>{picker.hidden=!picker.hidden}));el.append(picker);}
+ if(!offlineRoom&&enabled("reactions"))actions.append(actionIcon("React","smile",()=>window.TalkExtras?.reactionPanel(m)));
+ actions.append(actionIcon("Message options","more",()=>window.TalkExtras?.messageOptions(m)));
  if(mine&&enabled("edit-messages")&&!files.length)actions.append(actionIcon("Edit","edit",()=>contextMessage(m,"edit")));
  if(mine&&enabled("delete-messages"))actions.append(actionIcon("Delete","trash",()=>requestDelete(m), "danger"));
- const reactions=make("div",null,"reactions");for(const [emoji,count] of Object.entries(m.reactions||{})){if(typeof count!=="number"||!count)continue;const own=(m.reactionsSelf||[]).includes(emoji);const b=button(emoji+" "+count,()=>{if(emojis.includes(emoji))messageAction(m,own?"unreact":"react",emoji)},"reaction"+(own?" own":""));if(!emojis.includes(emoji))b.disabled=true;reactions.append(b);}if(reactions.childElementCount)el.append(reactions);
+ const reactions=make("div",null,"reactions");for(const [emoji,count] of Object.entries(m.reactions||{})){if(typeof count!=="number"||count<=0)continue;const own=(m.reactionsSelf||[]).includes(emoji);const b=button(emoji+" "+count,()=>window.TalkExtras?.reactionPanel(m,emoji),"reaction"+(own?" own":""));b.title="View reactions";b.disabled=offlineRoom;reactions.append(b);}if(reactions.childElementCount)el.append(reactions);
  el.append(actions);return el;
 }
 function nearBottom(){const p=$("messages");return p.scrollHeight-p.scrollTop-p.clientHeight<90}
@@ -377,16 +378,17 @@ function renderPending(){
  }pane.append(row);}
  sendButton.disabled=historyWindow||offlineRoom||uploading.has(roomKey(selected,token))||list.some(x=>x.status==="sending");if(followLatest&&!historyWindow)pinLatest();for(const n of pane.querySelectorAll(".pendingSend"))timelineResize?.observe(n);
 }
-async function sendCurrent(){
+async function sendCurrent(silent=false){
  const c=nowRoom(),message=messageInput.value,ctx=context;if(historyWindow||offlineRoom||!token||!selected)return;
  const key=roomKey(c.id,c.token),list=pendingSends.get(key)||[];if(uploading.has(key)||list.some(x=>x.status==="sending"))return;
+ if(silent&&(!caps.get(c.id)?.includes("silent-send")||ctx?.mode==="edit"||!message.trim()||(attachmentDrafts.get(key)||[]).length)){notice("Silent send is available for text messages only.");return;}
  if(!message.trim()){if(!ctx){followLatest=true;manualScrollUntil=0;pinLatest();await sendAttachments(c);}return;}
  if(ctx?.mode==="edit"&&(attachmentDrafts.get(key)||[]).length){notice("Finish the edit before sending attachments.");return;}
- followLatest=true;manualScrollUntil=0;stopTyping();const referenceId=ctx?.mode!=="edit"&&caps.get(c.id)?.includes("chat-reference-id")&&globalThis.crypto?.getRandomValues?Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join(""):null;const item={key,message,status:"sending",ctx,referenceId,actorId:currentAccount()?.username};pendingSends.set(key,[...list,item]);hideEmoji();notice("");
+ followLatest=true;manualScrollUntil=0;stopTyping();const referenceId=ctx?.mode!=="edit"&&caps.get(c.id)?.includes("chat-reference-id")&&globalThis.crypto?.getRandomValues?Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join(""):null;const item={key,message,status:"sending",ctx,referenceId,silent,actorId:currentAccount()?.username};pendingSends.set(key,[...list,item]);hideEmoji();notice("");
  // Render a local pending bubble immediately; only server acknowledgement marks it sent.
  messageInput.value="";messageInput.dataset.multiline="false";drafts.delete(key);clearContext();renderPending();$("messages").scrollTop=$("messages").scrollHeight;messageInput.focus();
  try{
-  let result;if(ctx?.mode==="edit")result=await invoke("chat_action",{id:c.id,token:c.token,messageId:ctx.id,action:"edit",value:message});else result=await invoke("send_message",{id:c.id,token:c.token,message,replyTo:ctx?.mode==="reply"?ctx.id:null,referenceId});
+  let result;if(ctx?.mode==="edit")result=await invoke("chat_action",{id:c.id,token:c.token,messageId:ctx.id,action:"edit",value:message});else result=await invoke("send_message",{id:c.id,token:c.token,message,replyTo:ctx?.mode==="reply"?ctx.id:null,referenceId,silent:silent===true});
   if(!result?.id)throw Error("Server did not return a message ID; delivery not confirmed");
   if(pendingSends.has(key))pendingSends.set(key,(pendingSends.get(key)||[]).filter(x=>x!==item));
   if(current(c)){allMessages.set(Number(result.id),result);renderMessages({force:true});reportReading();void refreshMessages({force:true});void refreshRooms();if((attachmentDrafts.get(key)||[]).length)await sendAttachments(c);}

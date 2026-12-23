@@ -1,0 +1,9 @@
+.messageToolPreview{padding:12px;border-radius:9px;background:var(--bg);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;max-height:140px;overflow:auto;border:1px solid var(--line)}
+.messageToolList{display:grid;gap:6px;max-height:280px;overflow:auto}
+.messageToolList button{text-align:left;min-width:0;overflow-wrap:anywhere}
+.reactionToolGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:5px;max-height:240px;overflow:auto}
+.reactionToolGrid button{padding:8px 3px;font-size:21px}
+.reactionToolGrid button[aria-pressed=true]{background:var(--selected);border-color:var(--primary)}
+.reactionPeople{display:grid;gap:7px;max-height:170px;overflow:auto}
+.reactionPeople p{margin:0;padding:7px 9px;border-radius:7px;background:var(--bg)}
+.messageToolActions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}

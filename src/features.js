@@ -32,9 +32,66 @@ function viewThread(id,label){const x=open(label||"Thread");if(!x)return;const r
  async function load(older=false){const data=await invoke("thread_messages",{...args(x),threadId:id,before:older?before:null});if(!active(x))return;if(!Array.isArray(data?.items))throw Error("Unexpected thread response");if(!older)rows.clear();for(const m of data.items)if(Number(m.threadId)===id||Number(m.id)===id)rows.set(Number(m.id),m);before=M.nextCursor(data.next,older?before:null);results.replaceChildren(...[...rows.values()].sort((a,b)=>a.id-b.id).map(m=>make("div",(m.actorDisplayName||m.actorId||"Participant")+": "+M.preview(m),"featureResult")));earlier.hidden=!before;}
  const earlier=perform(x,"Load earlier",()=>load(true));earlier.hidden=true;perform(x,"Refresh",()=>load());const message=field("Reply to thread","textarea");perform(x,"Send reply",async()=>{const r=await invoke("thread_send",{...args(x),message:message.value,threadId:id,title:null});if(!r?.id)throw Error("Delivery not confirmed; check conversation before retrying.");if(active(x)){message.value="";await load();refreshMessages({force:true});}});load().catch(e=>report(x,e));}
 async function recordVoice(){const x=open("Voice message");if(!x)return;if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){status.textContent="Recording is unavailable in this WebView.";return;}body.append(make("p","Record up to 60 seconds. Nothing is uploaded until you choose Share."));perform(x,"Start recording",async()=>{const stream=await navigator.mediaDevices.getUserMedia({audio:true});if(!active(x)){stream.getTracks().forEach(t=>t.stop());return;}let rec;try{rec=new MediaRecorder(stream);}catch(e){stream.getTracks().forEach(t=>t.stop());throw e;}const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};const r={stream,rec,timer:null};recording=r;rec.onstop=()=>{clearTimeout(r.timer);stream.getTracks().forEach(t=>t.stop());if(recording===r)recording=null;if(!active(x))return;const blob=new Blob(chunks,{type:rec.mimeType});if(!blob.size||blob.size>20*1024*1024){status.textContent="Empty or oversized recording.";return;}body.replaceChildren(make("p","Recording ready to share."));perform(x,"Share voice message",async()=>{const data=await readBase64(blob);if(!active(x))return;const ext=blob.type.includes("mp4")?"m4a":blob.type.includes("ogg")?"ogg":"webm";await invoke("upload_file",{...args(x),name:"voice-"+Date.now()+"."+ext,data,voice:true});if(active(x)){close();refreshMessages({force:true});}});body.append(button("Discard",close));};try{rec.start(1000);}catch(e){cancelRecording();throw e;}r.timer=setTimeout(()=>{if(rec.state!=="inactive")rec.stop();},60000);body.replaceChildren(make("p","Recording…"),button("Stop recording",()=>{if(rec.state!=="inactive")rec.stop();}),button("Cancel",close));});}
-function refresh(){if(!token)return;$("newThread").hidden=$("recentThreads").hidden=!supported("threads");$("newPoll").hidden=!supported("talk-polls")||Number(room()?.type)===1;$("sharedItems").hidden=!supported("rich-object-list-media");$("voiceMessage").hidden=!supported("voice-message-sharing");}
+
+// Tools remain in the original conversation scope; never use a stale account.
+function reactionPanel(m,initial=null){
+ const x=open("Message reactions");if(!x)return;
+ const own=new Set(Array.isArray(m.reactionsSelf)?m.reactionsSelf:[]),counts=m.reactions||{};
+ const people=make("div",null,"reactionPeople"),tabs=make("div",null,"messageToolActions"),grid=make("div",null,"reactionToolGrid"),q=make("input");
+ q.placeholder="Search emoji";q.setAttribute("aria-label","Search reaction emoji");
+ let busy=false,seq=0;const api={...args(x),messageId:Number(m.id)};
+ async function details(emoji){const n=++seq;people.replaceChildren(make("p","Loading reactions…"));try{
+  const result=await invoke("reaction_details",{...api,reaction:emoji});if(!active(x)||n!==seq)return;
+  const rows=Array.isArray(result)?result:Array.isArray(result?.[emoji])?result[emoji]:null;if(!rows)throw Error("Unexpected reaction response");
+  const valid=rows.filter(v=>v&&typeof v==="object"&&(v.actorDisplayName||v.actorId));people.replaceChildren(make("strong",emoji+" · "+valid.length),...valid.map(v=>make("p",v.actorDisplayName||v.actorId)));if(!valid.length)people.append(make("p","No reactions."));
+ }catch(e){if(active(x)&&n===seq)people.replaceChildren(make("p",fail(e)));}}
+ function render(){if(!active(x))return;const term=q.value.trim().toLowerCase();const all=new Map(window.TalkEmoji);for(const e of Object.keys(counts))if(!all.has(e))all.set(e,e);grid.replaceChildren(...[...all].filter(([e,name])=>!term||e===term||name.toLowerCase().includes(term)).map(([e,name])=>{
+  const b=button(e,async()=>{if(!active(x)||busy)return;busy=true;render();status.textContent="Updating reaction…";try{await invoke("chat_action",{...api,action:own.has(e)?"unreact":"react",value:e});if(!active(x))return;close();void refreshMessages({force:true});}catch(err){if(active(x)){status.textContent=fail(err);busy=false;render();}}},"",name);
+  b.setAttribute("aria-label","React "+e);b.setAttribute("aria-pressed",String(own.has(e)));b.disabled=busy||offlineRoom;return b;}));}
+ for(const [e,count] of Object.entries(counts))if(Number(count)>0)tabs.append(button(e+" "+count,()=>details(e)));
+ body.append(tabs,people,q,grid);q.oninput=render;render();if(initial)void details(initial);
+}
+function forwardText(m){
+ const x=open("Forward text");if(!x)return;
+ const raw=String(m.message??"");if(!raw.trim()||Object.keys(m.messageParameters||{}).length||M.isSystem(m))return;
+ body.append(make("div",raw,"messageToolPreview"),make("p","Send a new text message to another conversation on this account. Attachments, original sender metadata and replies are not forwarded. Mentions in the text may notify recipients."));
+ const search=make("input"),list=make("div",null,"messageToolList"),choice=make("p","Choose a conversation"),send=button("Forward text",async()=>{
+  if(!active(x)||!dest||sending)return;sending=true;send.disabled=true;search.disabled=true;for(const b of list.querySelectorAll("button"))b.disabled=true;
+  const target=dest.token;status.textContent="Sending…";try{
+   const referenceId=caps.get(x.c.id)?.includes("chat-reference-id")&&globalThis.crypto?.getRandomValues?Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join(""):null;
+   const result=await invoke("send_message",{id:x.c.id,token:target,message:raw,replyTo:null,referenceId,silent:false});
+   if(!result?.id)throw Error("Delivery not confirmed; check the destination before retrying.");
+   if(active(x)){close();notice("Text forwarded to "+roomName(dest));void refreshRooms();}
+  }catch(e){if(active(x)){status.textContent=fail(e)+" Check destination before sending again.";sending=false;search.disabled=false;render();}}
+ },"primary");let dest=null,sending=false;send.disabled=true;search.placeholder="Search conversations";search.setAttribute("aria-label","Forward destination");
+ function render(){if(!active(x))return;const rows=M.visible(roomsByAccount.get(x.c.id)||[],"all",search.value).filter(r=>r.token!==x.c.token&&Number(r.readOnly||0)!==1);
+  list.replaceChildren(...rows.map(r=>{const b=button(roomName(r),()=>{dest=r;choice.textContent="Send to: "+roomName(r);send.disabled=false;render();});b.setAttribute("aria-pressed",String(dest?.token===r.token));b.disabled=sending;return b;}));if(!rows.length)list.append(make("p","No matching conversations."));}
+ body.append(search,list,choice,send);search.oninput=render;render();search.focus();
+}
+function reminderPanel(m){
+ const x=open("Remind me later");if(!x)return;
+ const api={...args(x),messageId:Number(m.id)},currentReminder=make("p","Checking reminder…"),date=make("input");date.type="datetime-local";date.setAttribute("aria-label","Reminder date and time");
+ function value(d){const z=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())+"T"+z(d.getHours())+":"+z(d.getMinutes());}
+ const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);tomorrow.setHours(8,0,0,0);date.value=value(tomorrow);date.min=value(new Date());const presets=make("div",null,"messageToolActions");
+ presets.append(button("In 1 hour",()=>{date.value=value(new Date(Date.now()+3600000));}),button("Tomorrow 8 AM",()=>{date.value=value(tomorrow);}));
+ body.append(make("div",M.preview(m),"messageToolPreview"),currentReminder,presets,date);
+ let busy=false;const save=button("Set reminder",()=>change("set"),"primary"),remove=button("Remove reminder",()=>change("remove"));remove.disabled=true;body.append(save,remove);
+ async function change(action){if(!active(x)||busy)return;const timestamp=action==="set"?Math.floor(new Date(date.value).getTime()/1000):null;if(action==="set"&&(!Number.isFinite(timestamp)||timestamp<=Date.now()/1000)){status.textContent="Choose a future date and time.";return;}busy=true;save.disabled=remove.disabled=true;try{
+   await invoke("message_reminder",{...api,action,timestamp});if(active(x)){currentReminder.textContent=action==="set"?"Reminder set for "+new Date(timestamp*1000).toLocaleString():"Reminder removed.";remove.disabled=action==="remove";status.textContent="";}
+  }catch(e){if(active(x)){status.textContent=fail(e);remove.disabled=false;}}finally{if(active(x)){busy=false;save.disabled=false;}}}
+ busy=true;save.disabled=true;invoke("message_reminder",{...api,action:"get",timestamp:null}).then(r=>{if(!active(x))return;const ts=Number(r?.timestamp);currentReminder.textContent=ts>0?"Reminder set for "+new Date(ts*1000).toLocaleString():"No reminder returned.";remove.disabled=!(ts>0);}).catch(e=>{if(active(x))currentReminder.textContent=/HTTP 404|API error 404/.test(fail(e))?"No reminder found or message unavailable.":fail(e);}).finally(()=>{if(active(x)){busy=false;save.disabled=false;}});
+ body.append(make("p","Scheduled on the Nextcloud server. Delivery depends on server notification settings.","muted"));
+}
+function messageOptions(m){
+ const x=open("Message options");if(!x)return;body.append(make("div",M.preview(m),"messageToolPreview"));
+ if(M.text(m))body.append(button("Copy message text",async()=>{try{await navigator.clipboard.writeText(M.text(m));if(active(x)){close();notice("Message copied.");}}catch{if(active(x)){const copy=make("textarea");copy.value=M.text(m);copy.readOnly=true;body.append(copy);copy.select();status.textContent="Clipboard access unavailable. Copy the selected text.";}}}));
+ if(!offlineRoom&&String(m.message??"").trim()&&!Object.keys(m.messageParameters||{}).length)body.append(button("Forward text…",()=>forwardText(m)));
+ if(!offlineRoom&&supported("remind-me-later"))body.append(button("Remind me later…",()=>reminderPanel(m)));
+}
+function refresh(){if(!token)return;$("silentSend").hidden=!supported("silent-send");$("newThread").hidden=$("recentThreads").hidden=!supported("threads");$("newPoll").hidden=!supported("talk-polls")||Number(room()?.type)===1;$("sharedItems").hidden=!supported("rich-object-list-media");$("voiceMessage").hidden=!supported("voice-message-sharing");}
+$("silentSend").onclick=()=>sendCurrent(true);
 $("historySearch").onclick=()=>showDetails("history");$("sharedItems").onclick=()=>showDetails("shared");$("mentionUser").onclick=mention;$("newPoll").onclick=createPoll;$("advancedRoom").onclick=manageRoom;$("voiceMessage").onclick=recordVoice;
 $("newThread").onclick=newThread;$("recentThreads").onclick=recentThreads;
-window.TalkExtras={close,refresh,viewPoll,memberControls,viewThread,renameRoom};
+window.TalkExtras={close,refresh,viewPoll,memberControls,viewThread,renameRoom,reactionPanel,messageOptions};
 })();
 

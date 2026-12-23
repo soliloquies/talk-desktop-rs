@@ -10,3 +10,4 @@
 - Preserve the installed Windows startup smoke gate and record real-device/real-server test evidence before claiming feature parity.
 - Preserve upgrade compatibility: Windows same install scope, bundle identifier and credential service; run the previous-to-new installer upgrade test before release. Never distribute unsigned automatic updates.
 
+- Priorities: in-scope WebUI workflow alignment, Calendar, performance, then desktop integration and signed updates. No independent Files manager or file synchronization; keep chat attachment operations.

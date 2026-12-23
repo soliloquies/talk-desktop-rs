@@ -12,6 +12,7 @@ mod features;
 mod cache;
 mod vault;
 mod signaling;
+mod message_tools;
 use uuid::Uuid;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tauri_plugin_notification::NotificationExt;
@@ -190,11 +191,11 @@ async fn get_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,
     if before.is_none(){cache::remember(&core,&id,Some(&token),&result,false);}Ok(serde_json::json!({"items":result,"next":next}))
 }
 #[tauri::command]
-async fn send_message(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message:String,reply_to:Option<u64>,reference_id:Option<String>)->Res<Value>{
+async fn send_message(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message:String,reply_to:Option<u64>,reference_id:Option<String>,silent:Option<bool>)->Res<Value>{
     main_only(&window)?;
     if message.trim().is_empty()||message.len()>32000{return Err("Message is empty or too large".into());}
     let (a,pwd)=credentials(&core,&id)?;
-    let mut body=serde_json::json!({"message":message}); if let Some(reply)=reply_to {body["replyTo"]=serde_json::json!(reply);}
+    let mut body=serde_json::json!({"message":message}); if silent==Some(true){body["silent"]=Value::Bool(true);} if let Some(reply)=reply_to {body["replyTo"]=serde_json::json!(reply);}
     if let Some(r)=reference_id{if r.len()!=64||!r.bytes().all(|b|b.is_ascii_hexdigit()){return Err("Invalid message reference".into());}body["referenceId"]=serde_json::json!(r);}
     request(&core,&a,&pwd,Method::POST,&room_path(&token)?,&[],Some(body)).await
 }
@@ -242,6 +243,9 @@ async fn server_capabilities(window:tauri::WebviewWindow,core:State<'_,Core>,id:
     let (a,pwd)=credentials(&core,&id)?;
     request(&core,&a,&pwd,Method::GET,"ocs/v2.php/cloud/capabilities",&[],None).await
 }
+fn valid_reaction(r:&str)->bool{
+    !r.is_empty() && r.len()<=64 && !r.chars().any(|c|c.is_whitespace()||c.is_control())
+}
 #[tauri::command]
 async fn chat_action(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,message_id:u64,action:String,value:Option<String>)->Res<Value>{
     main_only(&window)?;
@@ -251,7 +255,7 @@ async fn chat_action(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,t
     let (method,path,body)=match action.as_str(){
        "edit"=>{let m=value.ok_or("Missing message")?;if m.trim().is_empty()||m.len()>32000{return Err("Invalid message length".into());}(Method::PUT,path,Some(serde_json::json!({"message":m})))},
        "delete"=>(Method::DELETE,path,None),
-       "react"|"unreact"=>{let r=value.ok_or("Missing reaction")?;if !["👍","❤️","😂","🎉","😮","😢","👎"].contains(&r.as_str()){return Err("Unsupported reaction".into());}
+       "react"|"unreact"=>{let r=value.ok_or("Missing reaction")?;if !valid_reaction(&r){return Err("Unsupported reaction".into());}
          (if action=="react"{Method::POST}else{Method::DELETE},format!("ocs/v2.php/apps/spreed/api/v1/reaction/{token}/{message_id}"),Some(serde_json::json!({"reaction":r})))},
        _=>return Err("Unsupported message action".into())
     };
@@ -490,7 +494,7 @@ fn main(){
       desktop::init(app.handle(),&directory);
       startup::record("setup-complete");
       Ok(())
-    }).invoke_handler(tauri::generate_handler![features::thread_messages,features::thread_list,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::map_preview,features::shared_items,features::shared_page,features::history_search,features::message_context,features::messages_since,features::member_action,startup::ui_ready,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,video_file,upload_file,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,updater::check_update,updater::install_update,updater::open_releases])
+    }).invoke_handler(tauri::generate_handler![message_tools::message_reminder,message_tools::reaction_details,features::thread_messages,features::thread_list,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::map_preview,features::shared_items,features::shared_page,features::history_search,features::message_context,features::messages_since,features::member_action,startup::ui_ready,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,video_file,upload_file,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,updater::check_update,updater::install_update,updater::open_releases])
        .run(tauri::generate_context!());
     if result.is_err(){
         startup::record("startup-failed");

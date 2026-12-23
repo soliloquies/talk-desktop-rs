@@ -2,19 +2,19 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v1.5.1 developer preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v1.6.0 developer preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Login Flow v2 and app-password alternative; OS credential vault. Retains v0.1 account identity.
 - Account-specific unread counters, starred/unread filters, compact responsive layout, appearance setting, and loaded-message search.
-- Text history, replies, edit/delete own messages and common emoji reactions; capability-gated where detected.
+- Text history, replies, edit/delete own messages and searchable emoji reactions and reactor lists, copy text, same-account text forwarding, silent text sends and server message reminders; capability-gated where detected.
 - Direct/group creation, favorites, mark unread, member list, invite by server user ID.
 - Rich object placeholder resolution, authenticated conversation avatars and raster image previews. Files open in the system browser. Upload files up to 20 MiB using WebDAV and Talk OCS file share. Upload creates a unique folder in Files to avoid overwritten data; a failed share may leave an uploaded file.
 - Optional generic desktop notifications while app remains running. No push notification background daemon.
 - Full Talk workspace launches the actual HTTPS server Talk UI in a separate, isolated web window for each account. Sign in independently; browser fallback remains for external SSO and popups. The separate workspace is not a supported RS live-call feature.
 - Image viewer: thumbnail by default, original fetched through authenticated WebDAV only on zoom or explicit request, max 32 MiB. No original preview data persisted by the viewer.
 - Conversation notification levels respected by generic notifications.
-- Live audio/video calls, conference controls and screen sharing are explicitly excluded. Active call/meeting notifications and asynchronous voice messages remain. Files/Calendar integration, desktop integration, sync and performance, signed auto-updates and in-scope WebUI alignment are the remaining roadmap. See [product direction](docs/PRODUCT-DIRECTION.md).
+- Live audio/video calls, conference controls and screen sharing are explicitly excluded. Active call/meeting notifications and asynchronous voice messages remain. In-scope WebUI workflow alignment, Calendar integration, performance, desktop integration and signed auto-updates are the roadmap, in that order. Independent Files management is excluded; chat attachments remain supported. See [product direction](docs/PRODUCT-DIRECTION.md).
 
 ## Build
 Rust stable, Node.js 22+, Tauri prerequisites; Xcode command line tools on macOS, MSVC/WebView2 on Windows.

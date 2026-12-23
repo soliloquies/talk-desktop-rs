@@ -1,3 +1,10 @@
+## v1.6.0 — WebUI messaging workflow alignment
+
+- Add searchable emoji reaction picker and per-emoji reactor lists using Talk's reaction API; existing reactions can be removed.
+- Add message copy, same-account text forwarding with explicit destination, silent text sending, and server-side message reminders, including removal. Forwarding is a new text send, not original-message metadata or attachment forwarding; server capability and notification settings remain authoritative.
+- Preserve asynchronous voice messages, chat attachments, read receipts and historical navigation; no independent Files manager or live call/media engine.
+- Prioritize WebUI workflow alignment, Calendar, performance and then desktop integration/signed updates. Add regression coverage and a manual acceptance checklist; real-server and real-device testing remains required.
+
 ## v1.5.1 — Notification-first scope and release notes
 
 - Remove the native call preparation UI, camera preview, live microphone/speaker tests and ICE diagnostics. Live audio/video, screen sharing and conference controls are explicitly out of scope.
