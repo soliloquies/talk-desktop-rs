@@ -61,6 +61,23 @@ async fn wait_reply(ws:&mut Socket,id:&str,kind:&str)->Res<Value>{
 async fn typing_to(ws:&mut Socket,sid:&str,on:bool)->Res<()>{
  send(ws,json!({"type":"message","message":{"recipient":{"type":"session","sessionid":sid},"data":{"to":sid,"type":if on{"startedTyping"}else{"stoppedTyping"}}}})).await
 }
+async fn hello(a:&Account,settings:&Value)->Res<(Socket,String)>{
+ let url=ws_url(settings["server"].as_str().ok_or("No external signaling server")?)?;
+ let (version,params)=if settings["helloAuthParams"]["2.0"]["token"].is_string(){("2.0",settings["helloAuthParams"]["2.0"].clone())}else if settings["helloAuthParams"]["1.0"].is_object(){("1.0",settings["helloAuthParams"]["1.0"].clone())}else if settings["ticket"].is_string()&&settings["userId"].is_string(){("1.0",json!({"userid":settings["userId"],"ticket":settings["ticket"]}))}else{return Err("No supported signaling authentication".into());};
+ let backend=endpoint(a,"ocs/v2.php/apps/spreed/api/v3/signaling/backend")?;
+ let (mut ws,_)=timeout(Duration::from_secs(8),connect_async(url.as_str())).await.map_err(|_|"HPB connection timeout")?.map_err(|_|"HPB connection failed")?;
+ send(&mut ws,json!({"id":"hello","type":"hello","hello":{"version":version,"auth":{"url":backend.as_str(),"params":params}}})).await?;
+ let hello=wait_reply(&mut ws,"hello","hello").await?;
+ let own=hello["hello"]["sessionid"].as_str().filter(|s|!s.is_empty()).ok_or("Missing signaling session")?.to_string();
+ Ok((ws,own))
+ 
+}
+pub(super) async fn probe(a:&Account,settings:&Value)->Res<()>{
+ let (mut ws,_)=hello(a,settings).await?;
+ let _=send(&mut ws,json!({"type":"bye"})).await;
+ let _=timeout(Duration::from_secs(1),ws.close(None)).await;
+ Ok(())
+}
 async fn run(app:&tauri::AppHandle,rx:&mut watch::Receiver<Option<Target>>,t:&Target)->Res<()>{
  let core=app.state::<Core>();let (a,pwd)=credentials(&core,&t.id)?;
  let caps=request(&core,&a,&pwd,Method::GET,"ocs/v2.php/cloud/capabilities",&[],None).await?;
@@ -68,13 +85,7 @@ async fn run(app:&tauri::AppHandle,rx:&mut watch::Receiver<Option<Target>>,t:&Ta
  let public=config["typing-privacy"].as_i64()==Some(0);
  let settings=request(&core,&a,&pwd,Method::GET,"ocs/v2.php/apps/spreed/api/v3/signaling/settings",&[("token",&t.token)],None).await?;
  if stopped(rx,t){return Ok(());}
- let url=ws_url(settings["server"].as_str().ok_or("No external signaling server")?)?;
- let (version,params)=if settings["helloAuthParams"]["2.0"]["token"].is_string(){("2.0",settings["helloAuthParams"]["2.0"].clone())}else if settings["helloAuthParams"]["1.0"].is_object(){("1.0",settings["helloAuthParams"]["1.0"].clone())}else if settings["ticket"].is_string()&&settings["userId"].is_string(){("1.0",json!({"userid":settings["userId"],"ticket":settings["ticket"]}))}else{return Err("No supported signaling authentication".into());};
- let backend=endpoint(&a,"ocs/v2.php/apps/spreed/api/v3/signaling/backend")?;
- let (mut ws,_)=timeout(Duration::from_secs(8),connect_async(url.as_str())).await.map_err(|_|"HPB connection timeout")?.map_err(|_|"HPB connection failed")?;
- send(&mut ws,json!({"id":"hello","type":"hello","hello":{"version":version,"auth":{"url":backend.as_str(),"params":params}}})).await?;
- let hello=wait_reply(&mut ws,"hello","hello").await?;
- let own=hello["hello"]["sessionid"].as_str().ok_or("Missing signaling session")?.to_string();
+ let (mut ws,own)=hello(&a,&settings).await?;
  if stopped(rx,t){let _=send(&mut ws,json!({"type":"bye"})).await;return Ok(());}
  let joined=request(&core,&a,&pwd,Method::POST,&format!("{}/participants/active",room_v4(&t.token)?),&[],Some(json!({"force":false}))).await?;
  if caps["capabilities"]["spreed"]["features"].as_array().is_some_and(|f|f.iter().any(|x|x=="session-state")){let _=request(&core,&a,&pwd,Method::PUT,&format!("{}/participants/state",room_v4(&t.token)?),&[],Some(json!({"state":0}))).await;}
@@ -113,3 +124,4 @@ async fn run(app:&tauri::AppHandle,rx:&mut watch::Receiver<Option<Target>>,t:&Ta
 }
 #[cfg(test)]
 mod tests{use super::*;#[test]fn secure_endpoint(){assert_eq!(ws_url("https://hpb.example:8443/path/").unwrap().as_str(),"wss://hpb.example:8443/path/spreed");assert!(ws_url("ws://example.test").is_err());assert!(ws_url("wss://u:p@example.test").is_err());}}
+

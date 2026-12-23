@@ -470,7 +470,7 @@ function openWorkspace(t){if(!selected)return;const a=currentAccount();if(!a)ret
  invoke("open_workspace",{id:a.id,token:t}).catch(e=>notice(fail(e)));
 }
 $("fullTalk").onclick=()=>openWorkspace(null);
-$("call").onclick=()=>openWorkspace(token);
+$("call").onclick=()=>window.TalkExtras?.readiness();
 $("browserCall").onclick=()=>invoke("open_call",{id:selected,token}).catch(e=>notice(fail(e)));
 $("search").oninput=renderRooms;$("refresh").onclick=()=>{refreshRooms();refreshMessages({force:true});};
 document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(x=>{x.classList.toggle("active",x===b);x.setAttribute("aria-pressed",String(x===b));});$("activeFilter").hidden=filter==="all";$("activeFilter").textContent=b.textContent+" · Clear filter";$("filterToggle").classList.toggle("active",filter!=="all");renderRooms()});
@@ -499,7 +499,7 @@ $("theme").value=setting("theme","system");$("theme").onchange=()=>{storeSetting
 $("manage").onclick=()=>{$("accountList").replaceChildren(...accounts.map(a=>{const row=make("div",null,"accountRow"),desc=make("div");desc.append(make("strong",a.username),make("p",a.server));row.append(desc,button("Clear cache",async()=>{if(!confirm("Delete saved conversations and messages for "+a.username+"?"))return;try{await invoke("clear_cache",{id:a.id});notice("Local snapshot cleared.");}catch(e){notice(fail(e));}}),button("Remove",async()=>{if(!confirm("Remove "+a.username+" from this device?"))return;try{await invoke("remove_account",{id:a.id});roomsByAccount.delete(a.id);for(const k of attachmentDrafts.keys())if(k.startsWith(a.id+"|"))attachmentDrafts.delete(k);for(const k of pendingSends.keys())if(k.startsWith(a.id+"|"))pendingSends.delete(k);caps.delete(a.id);for(const k of drafts.keys())if(k.startsWith(a.id+"|"))drafts.delete(k);for(const k of avatarCache.keys())if(k==="p:"+a.id||k.startsWith("u:"+a.id+"|")||k.startsWith("a:"+a.id+"|")||k.startsWith("f:"+a.id+":"))avatarCache.delete(k);await reloadAccounts();$("manageDialog").close();}catch(e){notice(fail(e))}}));return row;}));$("manageDialog").showModal();};
 async function refreshDesktop(){
  try{const state=await invoke("desktop_state");if(!state||!Array.isArray(state.calls))return;
- $("callAlerts").hidden=state.calls.length===0;$("callAlerts").replaceChildren(...state.calls.map(c=>{const row=make("div",null,"callAlert");row.append(make("span","☎ "+c.name+" · "+c.user+" — Call active"),button("Join",async()=>{try{await invoke("join_detected_call",{id:c.id,token:c.token});}catch(e){notice(fail(e));}},"primary"),button("Dismiss",()=>invoke("dismiss_call",{id:c.id,token:c.token}).then(refreshDesktop).catch(e=>notice(fail(e)))));return row;}));
+ $("callAlerts").hidden=state.calls.length===0;$("callAlerts").replaceChildren(...state.calls.map(c=>{const row=make("div",null,"callAlert");row.append(make("span","☎ "+c.name+" · "+c.user+" — Call active"),button("Open in browser",async()=>{try{await invoke("join_detected_call",{id:c.id,token:c.token});}catch(e){notice(fail(e));}},"primary"),button("Dismiss",()=>invoke("dismiss_call",{id:c.id,token:c.token}).then(refreshDesktop).catch(e=>notice(fail(e)))));return row;}));
  $("notifications").checked=state.messageNotifications!==false;
  $("backgroundCalls").checked=state.callsEnabled;$("closeToTray").checked=state.trayEnabled;
  $("closeToTray").disabled=state.trayAvailable===false;

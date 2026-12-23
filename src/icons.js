@@ -1,6 +1,7 @@
 "use strict";
 // Small local line icons; no vendor branding or external assets.
 (()=>{const paths={
+ camera:["M3 6h13v12H3zM16 10l5-3v10l-5-3"],
  search:["M10.5 18a7.5 7.5 0 1 1 0-15a7.5 7.5 0 0 1 0 15","m16 16 5 5"],
  filter:["M3 5h18M6 12h12M10 19h4"],
  plus:["M12 5v14M5 12h14"],

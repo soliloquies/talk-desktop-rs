@@ -1,3 +1,10 @@
+## v1.5.0 — Native call preparation and connectivity diagnostics
+
+- In-app call setup with explicit camera/microphone activation, local preview, device selection, microphone level, and speaker test. Closing or changing conversation stops capture and pending results.
+- Rust authenticates with the configured HPB without joining a call; WebRTC gathers STUN/reflexive and TURN relay candidates locally using server-provided ephemeral ICE credentials.
+- No outgoing calls are placed by diagnostics. Browser calling remains an explicit fallback; peer media transmission, incoming call acceptance, group conferences, screen sharing and native signaling integration are not yet complete.
+- Added ICE validation and UI regression coverage. Native permissions and real HPB/TURN interoperability require Windows and Apple Silicon acceptance.
+
 ## v1.4.10 — Reduce repeated credential vault prompts
 
 - Cache each account password and offline encryption key in Rust process memory only; retain the existing OS vault service, account identifiers and encrypted file formats.
