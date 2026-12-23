@@ -1,6 +1,6 @@
 [package]
 name = "talk-desktop-rs"
-version = "1.9.0"
+version = "1.9.1"
 edition = "2021"
 
 [build-dependencies]
@@ -20,7 +20,6 @@ roxmltree = "0.20"
 chrono = "0.4"
 chrono-tz = "0.10"
 tauri-plugin-notification = "2"
-tauri-plugin-updater = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-autostart = "2"

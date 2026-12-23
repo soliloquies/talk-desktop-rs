@@ -8,7 +8,7 @@ An independent Rust/Tauri desktop client for Nextcloud Talk messaging and produc
 
 - Independent Files management is excluded: no file browser, sync drive, general file sharing manager or file search outside chat. Chat attachments, previews, downloads and history remain in scope.
 
-- Included: multi-account messaging, asynchronous voice messages, attachment/video playback, safe Markdown, threads, polls, history/search, receipts, typing, conversations, permissions, calendar integration, background message/call/meeting alerts, desktop integration, synchronization, performance and signed updates.
+- Included: multi-account messaging, asynchronous voice messages, attachment/video playback, safe Markdown, threads, polls, history/search, receipts, typing, conversations, permissions, calendar integration, background message/call/meeting alerts, desktop integration, synchronization, performance and manual upgrades.
 - Calls/meetings: notifications and conversation navigation only. Calendar appointment and reminder integration is in scope; no native meeting control, starting/joining a call, live camera/microphone capture for calls, WebRTC media engine, ICE/TURN media connectivity, screen sharing, video conference or recording/control. Users can use an external browser independently for meetings. Chat HPB signaling/typing is not a media implementation; preserve it when useful.
 - Ordinary voice-message recording/playback is distinct from live calls and remains supported. Generic server workspace is an optional compatibility entry, never credited as native feature completion.
 - Rust owns authenticated OCS/WebDAV, credentials, isolated cache, sync, notification lifecycle and updates. No secrets in frontend storage/logs. Independent assets and accessible responsive light/dark UI; no official affiliation.
@@ -22,7 +22,7 @@ An independent Rust/Tauri desktop client for Nextcloud Talk messaging and produc
 | v1.6.x | In-scope WebUI workflow alignment (priority 1) | Chat actions, rich content, history, threads, conversation permissions, notification rules, responsive/accessibility and multi-account regression; maintain an audit of gaps |
 | v1.7.x | Calendar integration (priority 2; v1.7.0 preview, see CALENDAR-v1.7.0.md) | CalDAV calendar/event list, detail, create/edit where permitted, reminders, timezone; server capability and permission tests |
 | v1.8.x | Performance (priority 3) | Measured cold start, send acknowledgement, history pagination, responsiveness, idle CPU/memory and sync; no regression in correctness |
-| v1.9.x | Desktop integration and signed automatic update | Single instance, launch at login, links, tray/Dock/taskbar, notification navigation, shortcuts; signature-verified upgrades retaining accounts and settings |
+| v1.9.x | Desktop integration and manual installer polish (automatic updates excluded from v1.9.1) | Single instance, launch at login, links, tray/Dock/taskbar, notification navigation, shortcuts; direct same-scope installer upgrade retaining accounts and settings |
 | v2.0.0 | Stable cross-platform qualification within the approved scope | Real-device and real-server acceptance, no claim of live-call or all-feature parity, documented exclusions |
 
 v1.2–v1.4 are historical implementation phases, not completed acceptance certificates. v1.5.0 call preparation was an experimental preview superseded by v1.5.1. Background call discovery is polling-based while the process runs; this is not push ringing or complete scheduled-meeting reminders.

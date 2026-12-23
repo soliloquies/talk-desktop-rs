@@ -6,23 +6,32 @@ $install = Join-Path $env:RUNNER_TEMP 'TalkRS-startup-test'
 $baseline = Join-Path $env:RUNNER_TEMP 'TalkRS-baseline'
 New-Item -ItemType Directory -Path $baseline -Force | Out-Null
 # Use a known published NSIS package rather than rebuilding old code with new dependencies.
-$oldExe = 'Talk.Desktop.RS_1.4.0_x64-setup.exe'
+$oldExe = 'Talk.Desktop.RS_1.9.0_x64-setup.exe'
 # GitHub normalizes spaces in the public asset name. Pin the published asset digest
-# independently of the legacy manifest's filename normalization.
-$oldSha256 = '6998b423eb7ee1e5f369263c4908698f95fd78ee4fa3fbf2e72754397f8b3fb4'
-gh release download v1.4.0 --repo soliloquies/talk-desktop-rs --dir $baseline --pattern $oldExe
+# from the published GitHub asset digest.
+$oldSha256 = 'e599c1db0abf423ebbf0887cc5875fa96e9860916b738a178417ccabeeba5213'
+gh release download v1.9.0 --repo soliloquies/talk-desktop-rs --dir $baseline --pattern $oldExe
 if ($LASTEXITCODE -ne 0) { throw 'Could not download baseline release' }
 if ((Get-FileHash (Join-Path $baseline $oldExe) -Algorithm SHA256).Hash -ne $oldSha256) { throw 'Baseline installer checksum mismatch' }
-function Invoke-Setup([string]$Path, [switch]$Upgrade) {
-    # NSIS requires /D= as the final argument, without enclosing quotes.
+function Invoke-Setup([string]$Path, [switch]$Fresh, [switch]$ExpectFailure) {
     $flags = @('/S')
-    if ($Upgrade) { $flags += '/UPDATE' }
-    $flags += "/D=$install"
+    if ($Fresh) { $flags += "/D=$install" }
+    # The upgrade deliberately has no /UPDATE and no /D argument.
     $setup = Start-Process -FilePath $Path -ArgumentList $flags -PassThru
     if (-not $setup.WaitForExit(180000)) { Stop-Process -Id $setup.Id -Force; throw 'NSIS install timed out' }
-    if ($setup.ExitCode -ne 0) { throw "NSIS exit code $($setup.ExitCode)" }
+    if ($ExpectFailure) {
+        if ($setup.ExitCode -eq 0) { throw 'Running-app upgrade should refuse to overwrite' }
+    } elseif ($setup.ExitCode -ne 0) { throw "NSIS exit code $($setup.ExitCode)" }
 }
-Invoke-Setup (Join-Path $baseline $oldExe)
+# First exercise a clean current-version setup in the disposable runner profile.
+Invoke-Setup $installer[0].FullName -Fresh
+$cleanExe = Join-Path $install 'talk-desktop-rs.exe'
+if (-not (Test-Path -LiteralPath $cleanExe)) { throw 'Fresh install missing executable' }
+$uninstall = Join-Path $install 'uninstall.exe'
+$un = Start-Process -FilePath $uninstall -ArgumentList @('/S', "_?=$install") -PassThru
+if (-not $un.WaitForExit(180000) -or $un.ExitCode -ne 0) { throw 'Fresh install cleanup failed' }
+if (Test-Path -LiteralPath $install) { Remove-Item -LiteralPath $install -Recurse -Force }
+Invoke-Setup (Join-Path $baseline $oldExe) -Fresh
 $profileDir = Join-Path $env:APPDATA 'io.github.soliloquies.talkdesktoprs'
 New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
 # Only synthetic, non-secret metadata in the disposable runner profile.
@@ -30,13 +39,32 @@ $accounts = Join-Path $profileDir 'accounts.json'
 $desktop = Join-Path $profileDir 'desktop.json'
 [IO.File]::WriteAllText($accounts, "[`n]`n")
 [IO.File]::WriteAllText($desktop, '{"callsEnabled":false,"trayEnabled":false}')
-$accountsHash = (Get-FileHash $accounts).Hash
-$desktopHash = (Get-FileHash $desktop).Hash
-Invoke-Setup $installer[0].FullName -Upgrade
-if ((Get-FileHash $accounts).Hash -ne $accountsHash -or (Get-FileHash $desktop).Hash -ne $desktopHash) { throw 'Upgrade changed local account or desktop metadata' }
+$offline = Join-Path $profileDir 'offline'
+New-Item -ItemType Directory -Path $offline -Force | Out-Null
+$cache = Join-Path $offline 'fixture.bin'
+[IO.File]::WriteAllBytes($cache, [byte[]](1,2,3,4,5))
+$files = @($accounts, $desktop, $cache)
+$hashes = @{}; foreach ($f in $files) { $hashes[$f] = (Get-FileHash $f).Hash }
+$exe = Join-Path $install 'talk-desktop-rs.exe'
+$oldHash = (Get-FileHash $exe).Hash
+$oldProcess = Start-Process -FilePath $exe -PassThru
+try {
+    Start-Sleep -Seconds 3
+    $oldProcess.Refresh()
+    if ($oldProcess.HasExited) { throw 'Baseline app exited before running-app test' }
+    Invoke-Setup $installer[0].FullName -ExpectFailure
+    $oldProcess.Refresh()
+    if ($oldProcess.HasExited) { throw 'Installer terminated the running app' }
+    if ((Get-FileHash $exe).Hash -ne $oldHash) { throw 'Running app executable was changed' }
+} finally {
+    $oldProcess.Refresh()
+    if (-not $oldProcess.HasExited) { Stop-Process -Id $oldProcess.Id -Force; $oldProcess.WaitForExit() }
+}
+Invoke-Setup $installer[0].FullName
+foreach ($f in $files) { if ((Get-FileHash $f).Hash -ne $hashes[$f]) { throw "Upgrade changed fixture: $f" } }
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $readyPattern = '^' + [regex]::Escape($version) + ' ui-ready$'
-Write-Host "Baseline upgraded in place; account and desktop metadata unchanged"
+Write-Host "Baseline upgraded without /UPDATE or /D; account, settings, and offline fixture unchanged"
 $exe = Join-Path $install 'talk-desktop-rs.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw 'Installed executable is missing' }
 $app = Start-Process -FilePath $exe -PassThru

@@ -106,7 +106,9 @@ fn build_tray(app:&tauri::AppHandle)->tauri::Result<()> {
  let mut tray=TrayIconBuilder::with_id("talk-tray").tooltip("Talk Desktop RS").menu(&menu).show_menu_on_left_click(false)
     .on_menu_event(|app,event|match event.id().as_ref(){"show"=>restore(app),"unread"=>{let target=app.state::<Navigation>().newest.lock().ok().and_then(|v|v.clone());if let Some(d)=target{navigate(app,d);}else{restore(app);}},"quit"=>{app.state::<Core>().vault.shutdown();app.exit(0)},_=>{}})
     .on_tray_icon_event(|tray,event|{if matches!(event,TrayIconEvent::Click{button:MouseButton::Left,button_state:MouseButtonState::Up,..}){restore(tray.app_handle());}});
- if let Some(icon)=app.default_window_icon(){tray=tray.icon(icon.clone());}
+ tray=tray.icon(tray_icon(false));
+ #[cfg(target_os="macos")]
+ {tray=tray.icon_as_template(true);}
  tray.build(app)?;
  Ok(())
 }
@@ -157,24 +159,49 @@ fn reconcile_unread(u:&mut Unread,a:&Account,rooms:&[Value],focused:bool)->(u64,
  u.accounts.insert(a.id.clone(),next);(fresh,changed,target)
 }
 fn total_unread(u:&Unread)->u64{u.accounts.values().flat_map(|r|r.values()).fold(0u64,|n,r|n.saturating_add(r.count))}
-fn red_dot(size:u32)->tauri::image::Image<'static>{
- let mut rgba=vec![0; (size*size*4) as usize];
- for y in 0..size{for x in 0..size{let dx=x as f64-(size as f64-1.)/2.;let dy=y as f64-(size as f64-1.)/2.;let d=(dx*dx+dy*dy).sqrt();let radius=size as f64/2.-1.;if d<=radius{let i=((y*size+x)*4) as usize;rgba[i..i+4].copy_from_slice(if d>radius-1.4{&[255,255,255,255]}else{&[225,45,61,255]});}}}
+// Render a dedicated small icon rather than scaling the full application icon.
+fn raster(size:u32, sample:impl Fn(f64,f64)->[u8;4])->tauri::image::Image<'static>{
+ let mut rgba=Vec::with_capacity((size*size*4) as usize);
+ for y in 0..size{for x in 0..size{
+  let mut a=0u32;let mut rgb=[0u32;3];
+  for sy in 0..4{for sx in 0..4{
+   let c=sample((x as f64+(sx as f64+0.5)/4.0)/size as f64,(y as f64+(sy as f64+0.5)/4.0)/size as f64);
+   a+=c[3] as u32;for k in 0..3{rgb[k]+=c[k] as u32*c[3] as u32;}
+  }}
+  for v in rgb{rgba.push(if a==0{0}else{(v/a) as u8});}rgba.push((a/16) as u8);
+ }}
  tauri::image::Image::new_owned(rgba,size,size)
 }
-fn unread_icon(app:&tauri::AppHandle)->Option<tauri::image::Image<'static>>{
- let icon=app.default_window_icon()?;let (w,h)=(icon.width(),icon.height());if w==0||h==0{return None;}
- let mut rgba=icon.rgba().to_vec();let size=(w.min(h)/2).max(1);let dot=red_dot(size);
- for y in 0..size{for x in 0..size{let i=((y*size+x)*4) as usize;if dot.rgba()[i+3]==0{continue;}let j=(((h-size+y)*w+w-size+x)*4) as usize;rgba[j..j+4].copy_from_slice(&dot.rgba()[i..i+4]);}}
- Some(tauri::image::Image::new_owned(rgba,w,h))
+fn circle(x:f64,y:f64,cx:f64,cy:f64,r:f64)->bool{(x-cx).powi(2)+(y-cy).powi(2)<=r*r}
+fn rounded(x:f64,y:f64,l:f64,t:f64,r:f64,b:f64,rad:f64)->bool{
+ if x<l||x>r||y<t||y>b{return false;}
+ let cx=x.clamp(l+rad,r-rad);let cy=y.clamp(t+rad,b-rad);circle(x,y,cx,cy,rad)
 }
+#[cfg(target_os="windows")]
+fn red_dot(size:u32)->tauri::image::Image<'static>{
+ raster(size,|x,y|if circle(x,y,0.5,0.5,0.45){if circle(x,y,0.5,0.5,0.35){[220,38,58,255]}else{[255,255,255,255]}}else{[0,0,0,0]})
+}
+fn tray_image(unread:bool,mono:bool)->tauri::image::Image<'static>{
+ raster(32,|x,y|{
+  let transparent=[0,0,0,0];let ink=[0,0,0,255];let blue=[25,101,194,255];let white=[255,255,255,255];
+  if unread&&circle(x,y,0.79,0.79,0.20){
+   return if circle(x,y,0.79,0.79,0.135){if mono{ink}else{[220,38,58,255]}}else{if mono{transparent}else{white}};
+  }
+  let body=rounded(x,y,0.18,0.19,0.82,0.68,0.12)||((0.25..0.46).contains(&x)&&y>=0.62&&y<=0.83-(x-0.25)*0.8);
+  let dot=[0.34,0.50,0.66].iter().any(|cx|circle(x,y,*cx,0.44,0.047));
+  if mono{if body&&!dot{ink}else{transparent}}
+  else if body{if dot{blue}else{white}}
+  else if rounded(x,y,0.06,0.06,0.94,0.94,0.20){blue}else{transparent}
+ })
+}
+fn tray_icon(unread:bool)->tauri::image::Image<'static>{tray_image(unread,cfg!(target_os="macos"))}
 fn update_badges(app:&tauri::AppHandle,force:bool){
  let desktop=app.state::<Desktop>();
  let (count,changed)=match desktop.unread.lock(){Ok(mut u)=>{let count=total_unread(&u);let changed=force||u.shown!=Some(count);u.shown=Some(count);(count,changed)},Err(_)=>return};
  let calls=desktop.calls.lock().map(|c|c.alerts.len()).unwrap_or(0);
  if let Some(tray)=app.tray_by_id("talk-tray"){
   let _=tray.set_tooltip(Some(format!("Talk Desktop RS · {count} unread · {calls} call alerts")));
-  if changed{let icon=if count>0{unread_icon(app)}else{app.default_window_icon().cloned()};if let Some(icon)=icon{let _=tray.set_icon(Some(icon));}}
+  if changed{let _=tray.set_icon(Some(tray_icon(count>0)));}
  }
  if let Some(w)=app.get_webview_window("main"){
   if changed{
@@ -246,6 +273,16 @@ pub fn dismiss_call(window:tauri::WebviewWindow,id:String,token:String)->Res<()>
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn tray_states_have_visible_badge_and_transparency(){
+  for mono in [false,true]{
+   let idle=tray_image(false,mono);let unread=tray_image(true,mono);
+   assert_eq!((idle.width(),idle.height()),(32,32));
+   assert_eq!(&idle.rgba()[..4],&[0,0,0,0]);
+   assert_ne!(idle.rgba(),unread.rgba());
+   let center=(25*32+25)*4;assert_eq!(unread.rgba()[center+3],255);
+   if !mono{assert_eq!(&unread.rgba()[center..center+4],&[220,38,58,255]);}
+  }
+ }
  #[test]fn desktop_link_scope(){
  let id="123e4567-e89b-12d3-a456-426614174000";
  let valid=Url::parse(&format!("talk-desktop-rs://room/{id}/abc#message_42")).unwrap();

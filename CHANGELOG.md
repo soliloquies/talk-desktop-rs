@@ -1,3 +1,10 @@
+## v1.9.1 — Desktop polish and manual installation
+
+- Windows setup EXE detects same-scope NSIS installs, locks the previous directory, skips the uninstall choice and preserves app data; refuses to migrate MSI, downgrade, or overwrite a running app. When running, quit from Settings/tray and retry. No extra launcher or /UPDATE argument required.
+- Remove the application updater plugin, commands, startup/background checks, update banners and controls, signed feed CI and manifest/launcher generation. Keep version display and manually downloaded EXE/MSI/DMG with SHA256SUMS.
+- Adopt the Modern Blue application icon; dedicated antialiased tray icons, monochrome macOS template and contrast-separated unread indicator; retain Windows taskbar overlay and macOS Dock badge.
+- Expand installed Windows smoke to fresh setup, current published v1.9.0 baseline, running-app refusal and parameter-free upgrade with synthetic account/config/cache hashes. Add cold-WebView server-search and media-locate regression fixtures. Actual Windows 10/11 and real-server acceptance remain separate from CI.
+
 ## v1.9.0 — Desktop integration and server-side search
 
 - Prefer current-conversation Unified Search for all-time keyword searches; show server snippets as plain text, navigate to exact message context, paginate only when requested. Unsupported providers fall back to the existing scan; explicit full scan remains available for other search semantics, dates, federated rooms and filename coverage. Scan pages increase from 50 to the documented maximum of 200.

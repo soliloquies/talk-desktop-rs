@@ -2,7 +2,7 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v1.8.0 developer preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [latest development handoff](docs/HANDOFF-v1.8.0.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v1.9.1 developer preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [latest development handoff](docs/HANDOFF-v1.9.1.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Native account-scoped Nextcloud CalDAV calendar: month and daily agenda, details, new timed/all-day events and server VALARM reminders; safe conditional editing/deletion of supported RS-created events. Other/recurring/invitation events are read-only in this preview.
@@ -15,7 +15,7 @@ Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Taur
 - Full Talk workspace launches the actual HTTPS server Talk UI in a separate, isolated web window for each account. Sign in independently; browser fallback remains for external SSO and popups. The separate workspace is not a supported RS live-call feature.
 - Image viewer: thumbnail by default, original fetched through authenticated WebDAV only on zoom or explicit request, max 32 MiB. No original preview data persisted by the viewer.
 - Conversation notification levels respected by generic notifications.
-- Live audio/video calls, conference controls and screen sharing are explicitly excluded. Active call/meeting notifications and asynchronous voice messages remain. In-scope WebUI workflow alignment, Calendar integration, performance, desktop integration and signed auto-updates are the roadmap, in that order. Independent Files management is excluded; chat attachments remain supported. See [product direction](docs/PRODUCT-DIRECTION.md).
+- Live audio/video calls, conference controls and screen sharing are explicitly excluded. Active call/meeting notifications and asynchronous voice messages remain. In-scope WebUI workflow alignment, Calendar integration, performance, desktop integration and manual installation are the roadmap, in that order. Independent Files management is excluded; chat attachments remain supported. See [product direction](docs/PRODUCT-DIRECTION.md).
 
 ## Build
 Rust stable, Node.js 22+, Tauri prerequisites; Xcode command line tools on macOS, MSVC/WebView2 on Windows.
@@ -27,13 +27,13 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri -- build
 ```
 
-See docs/TESTING.md for device tests. CI builds both platforms and publishes a versioned prerelease only if EXE/MSI/DMG are all uploaded. macOS packages use ad-hoc code signing and CI validates the shipped DMG signature, ARM64 architecture and copied-app startup. They are not Apple Developer ID signed or notarized; macOS may still require per-app approval. Windows installers are unsigned. Verify SHA256 and test before rollout.
+See docs/TESTING.md for device tests. CI builds both platforms and publishes a versioned prerelease only if EXE/MSI/DMG are all uploaded. macOS packages use ad-hoc code signing and CI validates the shipped DMG signature, ARM64 architecture and copied-app startup. They are not Apple Developer ID signed or notarized; macOS may still require per-app approval. Windows installers are unsigned and may trigger SmartScreen. Verify SHA256 and test before rollout. Never disable system-wide protection. The Windows NSIS template is derived from Tauri bundler 2.11.1 (MIT; see [license](src-tauri/nsis/LICENSE-MIT)); CLI is pinned to 2.13.1 to match its template includes.
 
 ## Identity
-Talk Desktop RS is independent and unofficial. The blue RS icon is original and intentionally distinguished from Nextcloud's official trademark artwork; no affiliation implied. See https://nextcloud.com/trademarks/ and https://github.com/nextcloud/talk-desktop/blob/main/REUSE.toml. Nextcloud APIs used for interoperability. Source remains private; license selection pending.
+Talk Desktop RS is independent and unofficial. The Modern Blue speech-bubble icon is original and intentionally distinguished from Nextcloud's official trademark artwork; no affiliation implied. See https://nextcloud.com/trademarks/ and https://github.com/nextcloud/talk-desktop/blob/main/REUSE.toml. Nextcloud APIs used for interoperability. Source remains private; license selection pending.
 
 ## Desktop interaction (v1.1)
-Native image windows, emoji composer and IME-safe Enter, close-to-tray, and Rust background polling for new active calls. Call/meeting alerts can be dismissed or open the corresponding chat; they do not join calls. Scheduled event reminders are a future Calendar integration task. Signed updates require deployment setup: [UPDATER.md](docs/UPDATER.md).
+Native image windows, emoji composer and IME-safe Enter, close-to-tray, and Rust background polling for new active calls. Call/meeting alerts can be dismissed or open the corresponding chat; they do not join calls. Application updates are manual only; there is no update check or download service in the client.
 
 ## Startup diagnostics
 See [startup troubleshooting](docs/STARTUP.md) for Windows launch failures and privacy-safe startup logs.
@@ -42,7 +42,7 @@ See [startup troubleshooting](docs/STARTUP.md) for Windows launch failures and p
 Download the aarch64 DMG from the release, verify its SHA256 against the release manifest, open the DMG and drag Talk Desktop RS into Applications. If a verified package is blocked only because the developer is unverified, follow [Apple’s per-app Privacy & Security approval guidance](https://support.apple.com/en-us/102445). If the app is reported damaged or signature verification fails, do not bypass the warning: report the DMG hash and the output of `codesign --verify --deep --strict --verbose=2 '/Applications/Talk Desktop RS.app'`. No system-wide Gatekeeper changes are required. Full Developer ID signing and notarization require an Apple Developer account/certificate and CI credentials.
 
 ## Windows in-place upgrade
-Quit Talk (including its tray process) and run the new NSIS setup with `/P /UPDATE /R`, or use the release-provided Update-TalkDesktopRS.cmd beside the matching setup EXE. Keep your existing account data; see [UPDATER.md](docs/UPDATER.md).
+Download the matching x64 setup EXE and verify its SHA-256. Double-click to install or upgrade the existing per-user NSIS installation; no separate uninstall, CMD launcher or update parameters are needed. If Talk is running, save work and choose Quit Talk from Settings or the tray, then Retry in setup. The existing install directory is reused. MSI users must use the matching MSI package. See [Windows installation and manual upgrades](docs/UPDATER.md).
 
 For current scope and acceptance milestones, see [Product direction](docs/PRODUCT-DIRECTION.md). Historical notes remain in [CHANGELOG.md](CHANGELOG.md); each release shows only its own version.
 
