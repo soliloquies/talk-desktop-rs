@@ -1,3 +1,10 @@
+## v1.9.0 — Desktop integration and server-side search
+
+- Prefer current-conversation Unified Search for all-time keyword searches; show server snippets as plain text, navigate to exact message context, paginate only when requested. Unsupported providers fall back to the existing scan; explicit full scan remains available for other search semantics, dates, federated rooms and filename coverage. Scan pages increase from 50 to the documented maximum of 200.
+- Single-instance restoration, user-controlled launch at login, macOS Dock reopen, tray newest message-alert navigation, device-local conversation deep links and global restoration shortcut; add in-app search shortcuts. Validate account and room before navigation.
+- Signed update checks continue in the native process when the WebView is hidden. Display download and verification progress; retain existing signature, HTTPS, confirmation, platform smoke and credential-preserving upgrade rules. Signed feeds require administrator-provisioned keys and mirror.
+- Candidate implementation; native build, installed-system testing, real server search and signed upgrade are required for release qualification. OS toast-click routing is not yet implemented; the tray's message-alert action provides explicit navigation.
+
 ## v1.8.3 — Bounded media and multi-account resource use
 
 - Use an expiring account-scoped raster LRU with constant-time byte accounting, at most 150 entries and a conservative 24 MiB encoded string budget. Cap preview work at four in-flight and 128 queued; cancel stale queued room media and invalidate cache/failures/in-flight results on account removal or cache clear. Fetch message avatars only near the viewport.

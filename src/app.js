@@ -1,6 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id),M=window.TalkModel;
-const timings=new M.TimingSamples(),timedCommands=new Set(["accounts","list_rooms","get_messages","messages_since","send_message","history_search","shared_page","message_context","image_data"]);
+const timings=new M.TimingSamples(),timedCommands=new Set(["accounts","list_rooms","get_messages","messages_since","send_message","history_search","indexed_history_search","shared_page","message_context","image_data"]);
 const invoke=(name,args={})=>{
  if(!timedCommands.has(name))return window.__TAURI__.core.invoke(name,args);
  const start=performance.now();return window.__TAURI__.core.invoke(name,args).then(result=>{timings.add(name,performance.now()-start);return result;});
@@ -368,14 +368,41 @@ async function loadShared(){disconnectShared();document.querySelector(".infoBody
 async function loadMembers(){const c=nowRoom(),seq=++detailSerial;$("members").replaceChildren(make("p","Loading members…"));try{const data=await invoke("participants",{id:c.id,token:c.token});if(!detailActive(c,seq))return;const list=Array.isArray(data)?data:[];$("members").replaceChildren(...list.map(p=>{const name=p.displayName||p.actorDisplayName||p.actorId||"Participant",row=make("div",null,"memberRow");row.append(make("span",name.slice(0,2).toUpperCase(),"avatar"),make("span",name));window.TalkExtras?.memberControls(row,p,c);return row;}));}catch(e){if(detailActive(c,seq))$("members").replaceChildren(make("p",fail(e)));}}
 async function showDetails(mode=detailMode){if(!token)return;markActiveRoom();$("infoPanel").hidden=false;detailTab(mode);if(mode==="members")await loadMembers();else if(mode==="shared")await loadShared();else{$("sideHistoryQuery").focus();if(!$("sideHistoryResults").childElementCount) $("sideHistoryResults").append(make("p","Search conversation history and filenames, then continue into older messages."));}}
 const historyDates=dateControls($("historyDates"));
-$("sideHistoryForm").onsubmit=e=>{e.preventDefault();const c=nowRoom(),seq=++historySerial,root=$("sideHistoryResults"),q=$("sideHistoryQuery").value.trim();let range;try{range=historyDates.read();if(!q&&range.fromTs===null&&range.untilTs===null)throw Error("Enter a keyword or date range");}catch(e){root.replaceChildren(make("p",fail(e),"historyEmpty"));return;}
+$("sideHistoryForm").onsubmit=e=>{e.preventDefault();startHistorySearch(false);};
+function startHistorySearch(forceScan=false){const c=nowRoom(),seq=++historySerial,root=$("sideHistoryResults"),q=$("sideHistoryQuery").value.trim();let range;try{range=historyDates.read();if(!q&&range.fromTs===null&&range.untilTs===null)throw Error("Enter a keyword or date range");}catch(e){root.replaceChildren(make("p",fail(e),"historyEmpty"));return;}
+ if(!forceScan&&q&&range.fromTs===null&&range.untilTs===null){void indexedSearch(c,seq,root,q);return;}
  const status=make("p","Searching…","pagingStatus"),list=make("div"),empty=make("p","No messages match this search.","historyEmpty"),more=button("Search earlier messages",load,"sideMore"),pause=button("Pause",()=>{auto=!auto;error="";paint();if(auto&&!loading)void load();},"sideMore");
  const progress=RSHistory.progress(status,more,pause);root.replaceChildren(progress.box,list,empty);let cursor=null,scanned=0,loading=false,ended=false,auto=true,error="";const seen=new Set();
  function active(){return current(c)&&seq===historySerial&&detailMode==="history"&&!$("infoPanel").hidden;}
  function paint(){progress.update(error?"error":ended?"done":auto?"searching":"paused",error||seen.size+" matches · "+scanned+" messages checked"+(ended?" · End of available history":""));more.hidden=ended||auto;more.disabled=loading;more.textContent=error?"Retry search":"Search earlier messages";pause.hidden=ended;pause.textContent=auto?"Pause":"Resume search";empty.hidden=!(ended&&!seen.size);}
  async function load(){if(loading||ended||!active())return;loading=true;error="";paint();try{const before=cursor,d=await invoke("history_search",{id:c.id,token:c.token,search:q,before,...range});if(!active())return;if(!Array.isArray(d?.matches))throw Error("Unexpected search response");scanned+=Number(d.scanned)||0;const fragment=document.createDocumentFragment();for(const m of d.matches){const id=Number(m.id);if(!Number.isSafeInteger(id)||id<=0||seen.has(id)||M.isTimelineMutation(m)||!M.inRange(m,range))continue;seen.add(id);const row=make("div",null,"historyResult");row.append(make("strong",m.actorDisplayName||"Participant"),make("small",dateOf(m.timestamp).toLocaleDateString([],{year:"numeric",month:"short",day:"numeric"})));const body=make("div");window.TalkRich.render(M.text(m),body,m.markdown!==false,openMessageLink);row.append(body);if(M.files(m).length||M.location(m))row.append(sharedRow(m,"file",c));row.append(button("Show in chat",()=>openHistoryMessage(id),"sideMore"));fragment.append(row);}list.append(fragment);
  const next=M.nextCursor(d.next,before);if(d.next!=null&&next===null)throw Error("Search cursor did not advance");cursor=next;ended=cursor===null;
- }catch(e){if(active()){auto=false;error=fail(e);}}finally{loading=false;if(active()){paint();if(auto&&!ended)setTimeout(()=>{if(auto)void load();},0);}}}void load();};
+ }catch(e){if(active()){auto=false;error=fail(e);}}finally{loading=false;if(active()){paint();if(auto&&!ended)setTimeout(()=>{if(auto)void load();},0);}}}void load();}
+// Snippets are deliberately plain text. The server's URL never reaches the WebView.
+async function indexedSearch(c,seq,root,q){
+ const status=make("p","Searching server…","pagingStatus"),list=make("div"),more=button("More server results",load,"sideMore"),scan=button("Scan full history instead",()=>startHistorySearch(true),"sideMore");
+ status.setAttribute("role","status");root.replaceChildren(status,list,more,scan);
+ let cursor=null,loading=false,ended=false;const seen=new Set(),cursors=new Set();
+ const active=()=>current(c)&&seq===historySerial&&detailMode==="history"&&!$("infoPanel").hidden;
+ async function load(){
+  if(loading||ended||!active())return;loading=true;more.disabled=true;status.textContent="Searching server…";
+  try{
+   const d=await invoke("indexed_history_search",{id:c.id,token:c.token,search:q,cursor});
+   if(!active())return;
+   if(d?.unsupported){startHistorySearch(true);return;}
+   if(!Array.isArray(d?.hits))throw Error("Unexpected server search response");
+   const fragment=document.createDocumentFragment();
+   for(const hit of d.hits){const id=Number(hit.id);if(!Number.isSafeInteger(id)||id<=0||seen.has(id))continue;seen.add(id);const row=make("div",null,"historyResult");row.append(make("strong",hit.title||"Message"),make("div",hit.snippet||""),button("Show in chat",()=>openHistoryMessage(id),"sideMore"));fragment.append(row);}
+   list.append(fragment);const next=d.next;
+   if(next!=null&&(typeof next!=="string"||!next||cursors.has(next)))throw Error("Server search cursor did not advance");
+   if(next!=null)cursors.add(next);cursor=next??null;ended=cursor===null;
+   status.textContent=seen.size+" server matches"+(ended?" · End of server results":"")+(ended&&!seen.size?" · Try full history scan if needed":"");
+   more.hidden=ended;more.textContent="More server results";
+  }catch(e){if(active()){status.textContent="Server search interrupted: "+fail(e);more.textContent="Retry server search";}}
+  finally{loading=false;if(active())more.disabled=false;}
+ }
+ await load();
+}
 $("detailShared").onclick=()=>showDetails("shared");$("detailHistory").onclick=()=>showDetails("history");$("detailMembers").onclick=()=>showDetails("members");
 function closeDetails(){$("infoPanel").hidden=true;detailSerial++;historySerial++;disconnectShared();if(detailMode==="history")$("sideHistoryResults").replaceChildren();}
 $("details").onclick=()=>{$("infoPanel").hidden?showDetails():closeDetails();};$("closeInfo").onclick=closeDetails;
@@ -529,7 +556,36 @@ $("performanceRefresh").onclick=()=>{$("performanceReport").value=JSON.stringify
 $("closeManage").onclick=()=>$("manageDialog").close();$("manageAdd").onclick=()=>{$("manageDialog").close();showAdd()};
 
 $("theme").value=setting("theme","system");$("theme").onchange=()=>{storeSetting("theme",$("theme").value);applyTheme();};
-$("manage").onclick=()=>{$("accountList").replaceChildren(...accounts.map(a=>{const row=make("div",null,"accountRow"),desc=make("div");desc.append(make("strong",a.username),make("p",a.server));row.append(desc,button("Clear cache",async()=>{if(!confirm("Delete saved conversations and messages for "+a.username+"?"))return;try{await invoke("clear_cache",{id:a.id});clearMedia(a.id);notice("Local snapshot cleared.");}catch(e){notice(fail(e));}}),button("Remove",async()=>{if(!confirm("Remove "+a.username+" from this device?"))return;try{await invoke("remove_account",{id:a.id});roomsByAccount.delete(a.id);for(const k of attachmentDrafts.keys())if(k.startsWith(a.id+"|"))attachmentDrafts.delete(k);for(const k of pendingSends.keys())if(k.startsWith(a.id+"|"))pendingSends.delete(k);caps.delete(a.id);for(const k of drafts.keys())if(k.startsWith(a.id+"|"))drafts.delete(k);clearMedia(a.id);await reloadAccounts();$("manageDialog").close();}catch(e){notice(fail(e))}}));return row;}));$("manageDialog").showModal();};
+$("manage").onclick=()=>{$("accountList").replaceChildren(...accounts.map(a=>{const row=make("div",null,"accountRow"),desc=make("div");desc.append(make("strong",a.username),make("p",a.server));row.append(desc,button("Clear cache",async()=>{if(!confirm("Delete saved conversations and messages for "+a.username+"?"))return;try{await invoke("clear_cache",{id:a.id});clearMedia(a.id);notice("Local snapshot cleared.");}catch(e){notice(fail(e));}}),button("Remove",async()=>{if(!confirm("Remove "+a.username+" from this device?"))return;try{await invoke("remove_account",{id:a.id});roomsByAccount.delete(a.id);for(const k of attachmentDrafts.keys())if(k.startsWith(a.id+"|"))attachmentDrafts.delete(k);for(const k of pendingSends.keys())if(k.startsWith(a.id+"|"))pendingSends.delete(k);caps.delete(a.id);for(const k of drafts.keys())if(k.startsWith(a.id+"|"))drafts.delete(k);clearMedia(a.id);await reloadAccounts();$("manageDialog").close();}catch(e){notice(fail(e))}}));return row;}));$("manageDialog").showModal();void refreshIntegration();};
+async function refreshIntegration(){
+ try{const d=await invoke("desktop_integration");$("launchAtLogin").disabled=typeof d?.autostart!=="boolean";$("launchAtLogin").checked=d?.autostart===true;$("desktopIntegrationStatus").textContent=d?.shortcut?"Global shortcut: Ctrl/⌘ + Shift + J opens Talk.":"Global shortcut unavailable (possibly already in use).";}
+ catch(e){$("desktopIntegrationStatus").textContent=fail(e);}
+}
+$("launchAtLogin").onchange=async()=>{const el=$("launchAtLogin");el.disabled=true;try{el.checked=await invoke("set_autostart",{enabled:el.checked});}catch(e){notice(fail(e));}finally{await refreshIntegration();}};
+$("copyDesktopLink").onclick=async()=>{
+ if(!selected||!token)return;
+ try{await navigator.clipboard.writeText("talk-desktop-rs://room/"+encodeURIComponent(selected)+"/"+encodeURIComponent(token));notice("Desktop link copied (this device/account only).");}
+ catch(e){notice("Clipboard unavailable. Could not copy desktop link.");}
+};
+document.addEventListener("keydown",e=>{
+ if(e.defaultPrevented||e.repeat||!(e.ctrlKey||e.metaKey)||!e.shiftKey||e.altKey||document.querySelector("dialog[open]"))return;
+ if(e.key.toLowerCase()==="f"&&token){e.preventDefault();void showDetails("history");}
+ if(e.key.toLowerCase()==="k"){e.preventDefault();$("search").focus();}
+});
+let navigationBusy=false,accountsReady=false;
+async function consumeNavigation(){
+ if(navigationBusy||!accountsReady||document.hidden)return;navigationBusy=true;
+ try{
+  const d=await invoke("take_navigation");if(!d?.id||!d?.token)return;
+  if(!accounts.some(a=>a.id===d.id)){notice("Desktop link account is not available.");return;}
+  // Resolve only against the account's current room list before opening.
+  const rows=await invoke("list_rooms",{id:d.id});
+  if(!accounts.some(a=>a.id===d.id)||!Array.isArray(rows)||!rows.some(r=>r.token===d.token)){notice("Conversation is not available for this account.");return;}
+  roomsByAccount.set(d.id,rows);selectAccount(d.id);selectRoom(d.token);
+  if(Number.isSafeInteger(d.messageId)&&d.messageId>0)await openHistoryMessage(d.messageId);
+ }catch(e){notice("Unable to open desktop destination: "+fail(e));}
+ finally{navigationBusy=false;}
+}
 let desktopBusy=false,desktopAgain=false,callSignature="";
 async function refreshDesktop(){
  if(desktopBusy){desktopAgain=true;return;}desktopBusy=true;
@@ -543,25 +599,32 @@ async function refreshDesktop(){
 }
 $("backgroundCalls").onchange=()=>invoke("desktop_settings",{callsEnabled:$("backgroundCalls").checked,trayEnabled:$("closeToTray").checked,messageNotifications:$("notifications").checked}).catch(e=>notice(fail(e)));
 $("notifications").onchange=$("backgroundCalls").onchange;
-$("testNotification").onclick=()=>invoke("test_notification").then(()=>{$("notificationResult").textContent="Test requested. Check Windows Notification Center."}).catch(e=>{$("notificationResult").textContent=fail(e)});
+$("testNotification").onclick=()=>invoke("test_notification").then(()=>{$("notificationResult").textContent="Test requested. Check your system notification center."}).catch(e=>{$("notificationResult").textContent=fail(e)});
 $("closeToTray").onchange=$("backgroundCalls").onchange;
 let availableUpdate=null,checkingUpdate=false,installingUpdate=false;
 async function loadAppVersion(){
  try{const version=await invoke("app_version");if(typeof version==="string"){$("appVersion").textContent="v"+version;$("settingsVersion").textContent=version;}}
  catch{}
 }
+function renderUpdate(result){
+ if(!result?.status||installingUpdate)return;
+ $("updateStatus").textContent=result.message;
+ availableUpdate=result.status==="available"?result.version:null;
+ $("updateBanner").hidden=!availableUpdate;
+ $("settingsInstallUpdate").hidden=!availableUpdate;
+ $("manualUpdateHelp").hidden=result.status!=="unconfigured";
+ $("updateSummary").textContent=availableUpdate?"Update "+availableUpdate+" is available":"";
+}
+window.__TAURI__.event?.listen?.("signed-update-status",e=>{if(!checkingUpdate)renderUpdate(e.payload);}).catch(()=>{});
+window.__TAURI__.event?.listen?.("signed-update-progress",e=>{if(installingUpdate){const p=e.payload;const mb=n=>(Number(n)/1048576).toFixed(1);$("updateStatus").textContent="Downloading update: "+mb(p.received)+" MiB"+(p.total?" / "+mb(p.total)+" MiB":"");}}).catch(()=>{});
+window.__TAURI__.event?.listen?.("signed-update-verifying",()=>{if(installingUpdate)$("updateStatus").textContent="Verifying signature and installing…";}).catch(()=>{});
 async function checkUpdate(manual=false){
  if(checkingUpdate||installingUpdate)return;
  checkingUpdate=true;$("checkUpdate").disabled=true;
  if(manual)$("updateStatus").textContent="Checking…";
  try{
   const result=await invoke("check_update");if(!result?.status)throw new Error("Update channel unavailable");
-  $("updateStatus").textContent=result.message;
-  availableUpdate=result.status==="available"?result.version:null;
-  $("updateBanner").hidden=!availableUpdate;
-  $("settingsInstallUpdate").hidden=!availableUpdate;
-  $("manualUpdateHelp").hidden=result.status!=="unconfigured";
-  $("updateSummary").textContent=availableUpdate?"Update "+availableUpdate+" is available":"";
+  renderUpdate(result);
  }catch(e){$("updateStatus").textContent=fail(e);}
  finally{checkingUpdate=false;$("checkUpdate").disabled=false;}
 }
@@ -578,6 +641,7 @@ $("dismissUpdate").onclick=()=>$("updateBanner").hidden=true;
 $("installUpdate").onclick=installAvailableUpdate;$("settingsInstallUpdate").onclick=installAvailableUpdate;
 $("quitTalk").onclick=()=>{if(confirm("Quit Talk completely? Background notifications will stop."))invoke("quit_talk").catch(e=>notice(fail(e)));};
 loadAppVersion();
-setInterval(()=>{if(!document.hidden)void refreshDesktop();},3000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){void refreshDesktop();void refreshRooms(false);void refreshMessages({urgent:true});}});refreshDesktop();setTimeout(()=>checkUpdate(),1500);setInterval(()=>checkUpdate(),6*60*60*1000);
+setInterval(()=>{if(!document.hidden){void refreshDesktop();void consumeNavigation();}},3000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){void refreshDesktop();void consumeNavigation();void refreshRooms(false);void refreshMessages({urgent:true});}});refreshDesktop();setTimeout(()=>checkUpdate(),1500);
 window.__TAURI__.event?.listen?.("rooms-changed",()=>{if(!document.hidden)void refreshRooms(false);}).catch(()=>{});
-setInterval(()=>{if(!document.hidden)void refreshRooms(false);},15000);setInterval(()=>refreshMessages(),3000);reloadAccounts(null,true).catch(e=>notice(fail(e)));
+setInterval(()=>{if(!document.hidden)void refreshRooms(false);},15000);setInterval(()=>refreshMessages(),3000);reloadAccounts(null,true).then(()=>{accountsReady=true;void consumeNavigation();}).catch(e=>notice(fail(e)));
+window.__TAURI__.event?.listen?.("desktop-navigation",()=>void consumeNavigation()).catch(()=>{});

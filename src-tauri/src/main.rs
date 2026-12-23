@@ -476,7 +476,12 @@ fn main(){
     startup::record("process-start");
     // Release Windows binaries have no console; never log panic payloads (may contain private data).
     std::panic::set_hook(Box::new(|_| startup::panic_hook()));
-    let builder=tauri::Builder::default().plugin(tauri_plugin_notification::init());
+    let builder=tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app,_,_|desktop::second_instance(app)))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent,None))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app,_,event|desktop::shortcut_event(app,event.state())).build())
+        .plugin(tauri_plugin_notification::init());
     let builder=if updater::configured(){builder.plugin(tauri_plugin_updater::Builder::new().build())}else{builder};
     let result=builder.on_window_event(desktop::window_event).setup(|app|{
       startup::record("setup-start");
@@ -495,12 +500,16 @@ fn main(){
       viewer::init(app.handle());
       updater::init(app.handle());
       startup::record("desktop-init");
+      desktop::init_integration(app.handle());
       desktop::init(app.handle(),&directory);
       startup::record("setup-complete");
       Ok(())
-    }).invoke_handler(tauri::generate_handler![calendar::calendar_list,calendar::calendar_events,calendar::calendar_save,message_tools::message_reminder,message_tools::reaction_details,features::thread_messages,features::thread_list,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::map_preview,features::shared_items,features::shared_page,features::history_search,features::message_context,features::messages_since,features::member_action,startup::ui_ready,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,video_file,upload_file,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,updater::check_update,updater::install_update,updater::open_releases])
-       .run(tauri::generate_context!());
-    if result.is_err(){
+    }).invoke_handler(tauri::generate_handler![calendar::calendar_list,calendar::calendar_events,calendar::calendar_save,message_tools::message_reminder,message_tools::reaction_details,features::thread_messages,features::thread_list,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::map_preview,features::shared_items,features::shared_page,features::history_search,features::indexed_history_search,features::message_context,features::messages_since,features::member_action,startup::ui_ready,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,video_file,upload_file,desktop::desktop_integration,desktop::set_autostart,desktop::take_navigation,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call,updater::check_update,updater::install_update,updater::open_releases])
+       .build(tauri::generate_context!());
+    if let Ok(app)=result{app.run(|_handle,_event|{
+        #[cfg(target_os="macos")]
+        if matches!(_event,tauri::RunEvent::Reopen{..}){desktop::restore(_handle);}
+    });}else{
         startup::record("startup-failed");
         startup::show_fatal();
         std::process::exit(1);

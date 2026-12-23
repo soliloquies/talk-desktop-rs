@@ -3,6 +3,66 @@ use super::*;
 use futures_util::stream::{self,StreamExt};
 use tauri::{Emitter,menu::{Menu,MenuItem},tray::{TrayIconBuilder,TrayIconEvent,MouseButton,MouseButtonState}};
 use std::collections::HashSet;
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_deep_link::DeepLinkExt;
+use tauri_plugin_global_shortcut::{Code,GlobalShortcutExt,Modifiers,Shortcut,ShortcutState};
+
+#[derive(Clone,Serialize,Debug,PartialEq,Eq)]
+#[serde(rename_all="camelCase")]
+pub struct Destination { id:String, token:String, message_id:Option<u64> }
+#[derive(Default)]
+struct Navigation { pending:Mutex<Option<Destination>>, newest:Mutex<Option<Destination>> }
+fn parse_link(url:&Url)->Option<Destination>{
+ if url.scheme()!="talk-desktop-rs"||url.host_str()!=Some("room")||!url.username().is_empty()||url.password().is_some()||url.port().is_some()||url.query().is_some(){return None;}
+ let mut parts=url.path_segments()?;
+ let id=parts.next()?;Uuid::parse_str(id).ok()?;
+ let token=parts.next()?;room_path(token).ok()?;
+ if parts.next().is_some(){return None;}
+ let message_id=match url.fragment(){None=>None,Some(f)=>Some(f.strip_prefix("message_")?.parse::<u64>().ok().filter(|v|*v>0&&*v<=9_007_199_254_740_991)?)};
+ Some(Destination{id:id.to_owned(),token:token.to_owned(),message_id})
+}
+fn navigate(app:&tauri::AppHandle,d:Destination){
+ if account(&app.state::<Core>(),&d.id).is_err(){return;}
+ if let Ok(mut p)=app.state::<Navigation>().pending.lock(){*p=Some(d);}
+ restore(app);let _=app.emit_to("main","desktop-navigation",());
+}
+fn handle_link(app:&tauri::AppHandle,url:&Url){if let Some(d)=parse_link(url){navigate(app,d);}}
+pub fn init_integration(app:&tauri::AppHandle){
+ app.manage(Navigation::default());
+ if let Ok(Some(urls))=app.deep_link().get_current(){for url in urls{handle_link(app,&url);}}
+ let handle=app.clone();app.deep_link().on_open_url(move|event|{for url in event.urls(){handle_link(&handle,&url);}});
+}
+pub fn second_instance(app:&tauri::AppHandle){restore(app);}
+pub fn register_shortcut(app:&tauri::AppHandle)->bool{
+ #[cfg(target_os="macos")]
+ let modifier=Modifiers::SUPER;
+ #[cfg(not(target_os="macos"))]
+ let modifier=Modifiers::CONTROL;
+ let shortcut=Shortcut::new(Some(modifier|Modifiers::SHIFT),Code::KeyJ);
+ app.global_shortcut().register(shortcut).is_ok()
+}
+pub fn shortcut_event(app:&tauri::AppHandle,state:ShortcutState){if state==ShortcutState::Pressed{restore(app);}}
+#[derive(Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct Integration { autostart:Option<bool>, shortcut:bool }
+#[tauri::command]
+pub fn desktop_integration(window:tauri::WebviewWindow)->Res<Integration>{
+ main_only(&window)?;let app=window.app_handle();
+ Ok(Integration{autostart:app.autolaunch().is_enabled().ok(),shortcut:app.state::<Desktop>().shortcut})
+}
+#[tauri::command]
+pub fn set_autostart(window:tauri::WebviewWindow,enabled:bool)->Res<bool>{
+ main_only(&window)?;let manager=window.app_handle().autolaunch();
+ (if enabled{manager.enable()}else{manager.disable()}).map_err(|_|"Could not change launch-at-login setting")?;
+ manager.is_enabled().map_err(|_|"Could not read launch-at-login setting".into())
+}
+#[tauri::command]
+pub fn take_navigation(window:tauri::WebviewWindow)->Res<Option<Destination>>{
+ main_only(&window)?;let app=window.app_handle();let nav=app.state::<Navigation>();
+ let target=nav.pending.lock().map_err(|_|"Navigation unavailable")?.take();
+ Ok(target.filter(|d|account(&app.state::<Core>(),&d.id).is_ok()))
+}
+
 #[derive(Clone,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
 struct Settings { calls_enabled:bool,tray_enabled:bool, #[serde(default="enabled_by_default")] message_notifications:bool }
@@ -16,11 +76,11 @@ struct Calls { baseline:HashMap<String,HashMap<String,i64>>,alerts:HashMap<(Stri
 struct UnreadRoom{count:u64,last:u64}
 #[derive(Default)]
 struct Unread{accounts:HashMap<String,HashMap<String,UnreadRoom>>,current:Option<(String,String,bool)>,shown:Option<u64>}
-struct Desktop { settings:Mutex<Settings>,calls:Mutex<Calls>,unread:Mutex<Unread>,file:PathBuf,tray_available:bool }
+struct Desktop { settings:Mutex<Settings>,calls:Mutex<Calls>,unread:Mutex<Unread>,file:PathBuf,tray_available:bool,shortcut:bool }
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
 pub struct Snapshot { calls_enabled:bool,tray_enabled:bool,tray_available:bool,calls:Vec<Call>,message_notifications:bool,unread_count:u64 }
-fn restore(app:&tauri::AppHandle){if let Some(w)=app.get_webview_window("main"){let _=w.show();let _=w.unminimize();let _=w.set_focus();}}
+pub fn restore(app:&tauri::AppHandle){if let Some(w)=app.get_webview_window("main"){let _=w.show();let _=w.unminimize();let _=w.set_focus();}}
 pub fn window_event(w:&tauri::Window,event:&tauri::WindowEvent){
  if w.label()=="main"{if let tauri::WindowEvent::Focused(true)=event{let _=w.request_user_attention(None);}
  if let tauri::WindowEvent::CloseRequested{api,..}=event{
@@ -34,15 +94,17 @@ pub fn init(app:&tauri::AppHandle,dir:&std::path::Path){
   Ok(())=>{startup::record("tray-ready");true},
   Err(_)=>{startup::record("tray-unavailable");false}
  };
- app.manage(Desktop{settings:Mutex::new(settings),calls:Mutex::new(Calls::default()),unread:Mutex::new(Unread::default()),file,tray_available});
+ let shortcut=register_shortcut(app);
+ app.manage(Desktop{settings:Mutex::new(settings),calls:Mutex::new(Calls::default()),unread:Mutex::new(Unread::default()),file,tray_available,shortcut});
  let app=app.clone();tauri::async_runtime::spawn(async move{loop{poll(&app).await;tokio::time::sleep(Duration::from_secs(5)).await;}});
 }
 fn build_tray(app:&tauri::AppHandle)->tauri::Result<()> {
  let show=MenuItem::with_id(app,"show","Open Talk",true,None::<&str>)?;
  let quit=MenuItem::with_id(app,"quit","Quit Talk",true,None::<&str>)?;
- let menu=Menu::with_items(app,&[&show,&quit])?;
+ let unread=MenuItem::with_id(app,"unread","Open newest message alert",true,None::<&str>)?;
+ let menu=Menu::with_items(app,&[&show,&unread,&quit])?;
  let mut tray=TrayIconBuilder::with_id("talk-tray").tooltip("Talk Desktop RS").menu(&menu).show_menu_on_left_click(false)
-    .on_menu_event(|app,event|match event.id().as_ref(){"show"=>restore(app),"quit"=>{app.state::<Core>().vault.shutdown();app.exit(0)},_=>{}})
+    .on_menu_event(|app,event|match event.id().as_ref(){"show"=>restore(app),"unread"=>{let target=app.state::<Navigation>().newest.lock().ok().and_then(|v|v.clone());if let Some(d)=target{navigate(app,d);}else{restore(app);}},"quit"=>{app.state::<Core>().vault.shutdown();app.exit(0)},_=>{}})
     .on_tray_icon_event(|tray,event|{if matches!(event,TrayIconEvent::Click{button:MouseButton::Left,button_state:MouseButtonState::Up,..}){restore(tray.app_handle());}});
  if let Some(icon)=app.default_window_icon(){tray=tray.icon(icon.clone());}
  tray.build(app)?;
@@ -77,8 +139,8 @@ fn room_notifies(r:&Value)->bool{
   0=>r["type"].as_i64()==Some(1)||r["unreadMention"].as_bool()==Some(true), _=>false
  }
 }
-fn reconcile_unread(u:&mut Unread,a:&Account,rooms:&[Value],focused:bool)->(u64,bool){
- let prev=u.accounts.get(&a.id);let mut next=HashMap::new();let mut fresh=0u64;
+fn reconcile_unread(u:&mut Unread,a:&Account,rooms:&[Value],focused:bool)->(u64,bool,Option<Destination>){
+ let prev=u.accounts.get(&a.id);let mut next=HashMap::new();let mut fresh=0u64;let mut target:Option<Destination>=None;let mut activity=0u64;
  for r in rooms{
   let Some(t)=r["token"].as_str()else{continue;};if room_path(t).is_err(){continue;}
   let count=r["unreadMessages"].as_u64().unwrap_or(0);let last=r["lastMessage"]["id"].as_u64().unwrap_or(0);
@@ -87,12 +149,12 @@ fn reconcile_unread(u:&mut Unread,a:&Account,rooms:&[Value],focused:bool)->(u64,
   let reading=focused&&u.current.as_ref().is_some_and(|(id,room,bottom)|id==&a.id&&room==t&&*bottom);
   // Do not replay historic unread messages at startup, or alert for a count change caused
   // solely by manually marking the same last message unread.
-  if prev.is_some()&&count>0&&((last>0&&last>old_last)||(last==0&&count>old_count))&&room_notifies(r)&&!own&&!reading{fresh=fresh.saturating_add(count.saturating_sub(old_count).max(1));}
+  if prev.is_some()&&count>0&&((last>0&&last>old_last)||(last==0&&count>old_count))&&room_notifies(r)&&!own&&!reading{fresh=fresh.saturating_add(count.saturating_sub(old_count).max(1));let at=r["lastActivity"].as_u64().unwrap_or(0);if target.is_none()||at>=activity{activity=at;target=Some(Destination{id:a.id.clone(),token:t.to_owned(),message_id:None});}}
   // Preserve high-water ID across reads and transient missing lastMessage.
   next.insert(t.to_owned(),UnreadRoom{count,last:last.max(old_last)});
  }
  let changed=prev.is_none_or(|p|p.len()!=next.len()||next.iter().any(|(t,n)|p.get(t).is_none_or(|o|o.count!=n.count||o.last!=n.last)));
- u.accounts.insert(a.id.clone(),next);(fresh,changed)
+ u.accounts.insert(a.id.clone(),next);(fresh,changed,target)
 }
 fn total_unread(u:&Unread)->u64{u.accounts.values().flat_map(|r|r.values()).fold(0u64,|n,r|n.saturating_add(r.count))}
 fn red_dot(size:u32)->tauri::image::Image<'static>{
@@ -136,9 +198,10 @@ async fn poll(app:&tauri::AppHandle){
     if n>0{let _=app.notification().builder().title("Talk Desktop RS").body(format!("{n} new active call(s) or meeting(s) — open Talk for details")).show();}
    }
    let focused=app.get_webview_window("main").is_some_and(|w|w.is_visible().unwrap_or(false)&&w.is_focused().unwrap_or(false));
-   let (fresh,changed)=desktop.unread.lock().map(|mut u|reconcile_unread(&mut u,&a,rooms,focused)).unwrap_or((0,false));
+   let (fresh,changed,target)=desktop.unread.lock().map(|mut u|reconcile_unread(&mut u,&a,rooms,focused)).unwrap_or((0,false,None));
    if changed{let _=app.emit_to("main","rooms-changed",());}
    if fresh>0&&settings.message_notifications{
+    if let Some(d)=target{if let Ok(mut v)=app.state::<Navigation>().newest.lock(){*v=Some(d);}}
     let _=app.notification().builder().title("Talk Desktop RS").body(format!("{fresh} new unread message(s)")).show();
     if let Some(w)=app.get_webview_window("main"){if !focused{let _=w.request_user_attention(Some(tauri::UserAttentionType::Critical));}}
    }
@@ -148,7 +211,7 @@ async fn poll(app:&tauri::AppHandle){
  if let Ok(mut u)=desktop.unread.lock(){u.accounts.retain(|id,_|ids.contains(id));}
  update_badges(app,false);
 }
-pub fn forget_account(app:&tauri::AppHandle,id:&str){let d=app.state::<Desktop>();if let Ok(mut c)=d.calls.lock(){c.baseline.remove(id);c.alerts.retain(|(a,_),_|a!=id);};if let Ok(mut u)=d.unread.lock(){u.accounts.remove(id);if u.current.as_ref().is_some_and(|(a,_,_)|a==id){u.current=None;}}update_badges(app,false);}
+pub fn forget_account(app:&tauri::AppHandle,id:&str){let nav=app.state::<Navigation>();for slot in [&nav.pending,&nav.newest]{if let Ok(mut v)=slot.lock(){if v.as_ref().is_some_and(|d|d.id==id){*v=None;}}}let d=app.state::<Desktop>();if let Ok(mut c)=d.calls.lock(){c.baseline.remove(id);c.alerts.retain(|(a,_),_|a!=id);};if let Ok(mut u)=d.unread.lock(){u.accounts.remove(id);if u.current.as_ref().is_some_and(|(a,_,_)|a==id){u.current=None;}}update_badges(app,false);}
 #[tauri::command]
 pub fn reading_room(window:tauri::WebviewWindow,core:State<'_,Core>,id:Option<String>,token:Option<String>,at_bottom:bool)->Res<()>{
  main_only(&window)?;
@@ -183,6 +246,12 @@ pub fn dismiss_call(window:tauri::WebviewWindow,id:String,token:String)->Res<()>
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn desktop_link_scope(){
+ let id="123e4567-e89b-12d3-a456-426614174000";
+ let valid=Url::parse(&format!("talk-desktop-rs://room/{id}/abc#message_42")).unwrap();
+ assert_eq!(parse_link(&valid).unwrap().message_id,Some(42));
+ for link in [format!("talk-desktop-rs://room/{id}/abc/extra"),format!("talk-desktop-rs://room/{id}/abc?password=x"),format!("talk-desktop-rs://room/{id}/abc#message_0"),"https://room/x/abc".into(),"talk-desktop-rs://room/invalid/abc".into()]{assert!(parse_link(&Url::parse(&link).unwrap()).is_none());}
+ }
  #[test]fn unread_baseline_focus_and_mute(){
  let a=Account{id:"a".into(),server:"https://example.invalid/".into(),username:"u".into()};let mut u=Unread::default();
  let room=|count,last,level|serde_json::json!({"token":"abc","type":1,"notificationLevel":level,"unreadMessages":count,"lastMessage":{"id":last,"actorType":"users","actorId":"other"}});

@@ -144,7 +144,7 @@ pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:S
     let mut cursor=before;let mut matches=Vec::new();let mut scanned=0;let mut seen=std::collections::HashSet::new();
     for i in 0..5 {
         let offset=cursor.unwrap_or(0).to_string();
-        let mut q=vec![("lookIntoFuture","0"),("limit","50"),("setReadMarker","0")];
+        let mut q=vec![("lookIntoFuture","0"),("limit","200"),("setReadMarker","0")];
         if cursor.is_some(){q.push(("lastKnownMessageId",&offset));}
         let (page,header)=match request_with_cursor(&core,&a,&pwd,Method::GET,&path,&q,None).await {
             Ok(v)=>v,
@@ -165,6 +165,63 @@ pub async fn history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:S
     account(&core,&id)?;
     matches.sort_by_key(|m|std::cmp::Reverse(m["id"].as_u64().unwrap_or(0)));
     Ok(json!({"matches":matches,"scanned":scanned,"next":cursor,"truncated":cursor.is_some()}))
+}
+// Unified Search returns snippets, not full chat messages. Never fetch its resource URL:
+// validate it against the authenticated account and navigate by numeric message ID.
+fn search_hit(a:&Account,token:&str,entry:&Value)->Res<Value>{
+    let base=base(&a.server)?;
+    let url=base.join(entry["resourceUrl"].as_str().ok_or("Search result has no message link")?).map_err(|_|"Invalid search result link")?;
+    let path=base.path().trim_end_matches('/');
+    if url.origin()!=base.origin()||!url.username().is_empty()||url.password().is_some()||
+        ![format!("{path}/call/{token}"),format!("{path}/index.php/call/{token}")].contains(&url.path().to_owned()){
+        return Err("Search result is outside the selected conversation".into());
+    }
+    let mid=url.fragment().and_then(|f|f.strip_prefix("message_")).and_then(|v|v.parse::<u64>().ok()).filter(|v|*v>0&&*v<=9_007_199_254_740_991).ok_or("Invalid search message ID")?;
+    Ok(json!({"id":mid,"title":entry["title"].as_str().unwrap_or("").chars().take(300).collect::<String>(),
+        "snippet":entry["subline"].as_str().unwrap_or("").chars().take(4000).collect::<String>()}))
+}
+fn search_cursor(v:&Value)->Res<Option<String>>{
+    if v.is_null(){return Ok(None);}
+    let cursor=if let Some(s)=v.as_str(){s.to_owned()}else if let Some(n)=v.as_u64(){n.to_string()}else{return Err("Unsupported search cursor".into());};
+    if cursor.is_empty()||cursor.len()>256||cursor.chars().any(char::is_control){return Err("Invalid search cursor".into());}
+    Ok(Some(cursor))
+}
+#[tauri::command]
+pub async fn indexed_history_search(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,token:String,search:String,cursor:Option<String>)->Res<Value>{
+    main_only(&window)?;room_path(&token)?;
+    let term=search.trim();
+    if term.is_empty()||term.chars().count()>200{return Err("Enter a keyword of at most 200 characters".into());}
+    if let Some(c)=cursor.as_ref(){search_cursor(&json!(c))?;}
+    let _permit=core.history_slots.acquire().await.map_err(|_|"History search unavailable")?;
+    let (a,pwd)=credentials(&core,&id)?;
+    let route=format!("/call/{token}");
+    let mut q=vec![("term",term),("from",route.as_str()),("limit","25")];
+    if let Some(c)=cursor.as_deref(){q.push(("cursor",c));}
+    let data=match request(&core,&a,&pwd,Method::GET,"ocs/v2.php/search/providers/talk-message-current/search",&q,None).await{
+        Ok(d)=>d,
+        Err(e) if cursor.is_none()&&["400","404","405","501"].iter().any(|s|e==format!("Nextcloud returned HTTP {s}")||e==format!("Nextcloud API error {s}"))=>return Ok(json!({"unsupported":true})),
+        Err(e)=>return Err(e)
+    };
+    account(&core,&id)?;
+    let entries=data["entries"].as_array().ok_or("Unexpected server search response")?;
+    let hits=entries.iter().map(|entry|search_hit(&a,&token,entry)).collect::<Res<Vec<_>>>()?;
+    let next=if data["isPaginated"].as_bool()==Some(true)&&!entries.is_empty(){search_cursor(&data["cursor"])?}else{None};
+    if next.is_some()&&next==cursor{return Err("Server search cursor did not advance".into());}
+    Ok(json!({"hits":hits,"next":next}))
+}
+#[cfg(test)]
+mod indexed_tests{
+ use super::*;
+ #[test]fn result_scope_and_opaque_cursor(){
+  let a=Account{id:"a".into(),server:"https://cloud.example:8443/nc/".into(),username:"u".into()};
+  let entry=|url:&str|json!({"resourceUrl":url,"title":"Alice","subline":"<b>literal</b>"});
+  let hit=search_hit(&a,"abc",&entry("https://cloud.example:8443/nc/index.php/call/abc?threadId=7#message_42")).unwrap();
+  assert_eq!(hit["id"],42);assert_eq!(hit["snippet"],"<b>literal</b>");
+  for url in ["https://evil.example/nc/call/abc#message_42","https://cloud.example:8443/nc/call/def#message_42","https://cloud.example/nc/call/abc#message_42","/nc/call/abc#message_0","/nc/call/abc#bad"]{assert!(search_hit(&a,"abc",&entry(url)).is_err());}
+  assert_eq!(search_cursor(&json!(25)).unwrap(),Some("25".into()));
+  assert_eq!(search_cursor(&json!("opaque")).unwrap(),Some("opaque".into()));
+  assert!(search_cursor(&json!({})).is_err());
+ }
 }
 fn context_page(data:Value,message_id:u64)->Res<Value>{
     let rows=shared_rows(data)?;
