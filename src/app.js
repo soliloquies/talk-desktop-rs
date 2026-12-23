@@ -601,47 +601,13 @@ $("backgroundCalls").onchange=()=>invoke("desktop_settings",{callsEnabled:$("bac
 $("notifications").onchange=$("backgroundCalls").onchange;
 $("testNotification").onclick=()=>invoke("test_notification").then(()=>{$("notificationResult").textContent="Test requested. Check your system notification center."}).catch(e=>{$("notificationResult").textContent=fail(e)});
 $("closeToTray").onchange=$("backgroundCalls").onchange;
-let availableUpdate=null,checkingUpdate=false,installingUpdate=false;
 async function loadAppVersion(){
  try{const version=await invoke("app_version");if(typeof version==="string"){$("appVersion").textContent="v"+version;$("settingsVersion").textContent=version;}}
  catch{}
 }
-function renderUpdate(result){
- if(!result?.status||installingUpdate)return;
- $("updateStatus").textContent=result.message;
- availableUpdate=result.status==="available"?result.version:null;
- $("updateBanner").hidden=!availableUpdate;
- $("settingsInstallUpdate").hidden=!availableUpdate;
- $("manualUpdateHelp").hidden=result.status!=="unconfigured";
- $("updateSummary").textContent=availableUpdate?"Update "+availableUpdate+" is available":"";
-}
-window.__TAURI__.event?.listen?.("signed-update-status",e=>{if(!checkingUpdate)renderUpdate(e.payload);}).catch(()=>{});
-window.__TAURI__.event?.listen?.("signed-update-progress",e=>{if(installingUpdate){const p=e.payload;const mb=n=>(Number(n)/1048576).toFixed(1);$("updateStatus").textContent="Downloading update: "+mb(p.received)+" MiB"+(p.total?" / "+mb(p.total)+" MiB":"");}}).catch(()=>{});
-window.__TAURI__.event?.listen?.("signed-update-verifying",()=>{if(installingUpdate)$("updateStatus").textContent="Verifying signature and installing…";}).catch(()=>{});
-async function checkUpdate(manual=false){
- if(checkingUpdate||installingUpdate)return;
- checkingUpdate=true;$("checkUpdate").disabled=true;
- if(manual)$("updateStatus").textContent="Checking…";
- try{
-  const result=await invoke("check_update");if(!result?.status)throw new Error("Update channel unavailable");
-  renderUpdate(result);
- }catch(e){$("updateStatus").textContent=fail(e);}
- finally{checkingUpdate=false;$("checkUpdate").disabled=false;}
-}
-async function installAvailableUpdate(){
- if(installingUpdate||!availableUpdate||!confirm("Install the verified update now? Talk will restart. Save any work first."))return;
- installingUpdate=true;$("installUpdate").disabled=true;$("settingsInstallUpdate").disabled=true;$("checkUpdate").disabled=true;
- $("updateStatus").textContent="Downloading and verifying update…";
- try{await invoke("install_update",{version:availableUpdate});}
- catch(e){$("updateStatus").textContent=fail(e);notice(fail(e));}
- finally{installingUpdate=false;$("installUpdate").disabled=false;$("settingsInstallUpdate").disabled=false;$("checkUpdate").disabled=false;}
-}
-$("checkUpdate").onclick=()=>checkUpdate(true);$("openReleases").onclick=()=>invoke("open_releases").catch(e=>notice(fail(e)));
-$("dismissUpdate").onclick=()=>$("updateBanner").hidden=true;
-$("installUpdate").onclick=installAvailableUpdate;$("settingsInstallUpdate").onclick=installAvailableUpdate;
 $("quitTalk").onclick=()=>{if(confirm("Quit Talk completely? Background notifications will stop."))invoke("quit_talk").catch(e=>notice(fail(e)));};
 loadAppVersion();
-setInterval(()=>{if(!document.hidden){void refreshDesktop();void consumeNavigation();}},3000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){void refreshDesktop();void consumeNavigation();void refreshRooms(false);void refreshMessages({urgent:true});}});refreshDesktop();setTimeout(()=>checkUpdate(),1500);
+setInterval(()=>{if(!document.hidden){void refreshDesktop();void consumeNavigation();}},3000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){void refreshDesktop();void consumeNavigation();void refreshRooms(false);void refreshMessages({urgent:true});}});refreshDesktop();
 window.__TAURI__.event?.listen?.("rooms-changed",()=>{if(!document.hidden)void refreshRooms(false);}).catch(()=>{});
 setInterval(()=>{if(!document.hidden)void refreshRooms(false);},15000);setInterval(()=>refreshMessages(),3000);reloadAccounts(null,true).then(()=>{accountsReady=true;void consumeNavigation();}).catch(e=>notice(fail(e)));
 window.__TAURI__.event?.listen?.("desktop-navigation",()=>void consumeNavigation()).catch(()=>{});

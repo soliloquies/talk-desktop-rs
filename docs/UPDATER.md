@@ -1,24 +1,23 @@
-# Signed automatic update channel
-The repository is private. Normal private GitHub download URLs cannot be used as anonymous update endpoints. Do not embed a PAT or distribute an unsigned installer automatically.
+# Manual installation and upgrade (v1.9.1+)
 
-To enable automatic update checks and verified installation:
-1. On a trusted admin workstation with the project dependencies installed, run `npm run tauri -- signer generate -w /secure/path/talk-rs.key`. Keep the private key and password backed up offline.
-2. In GitHub repository Settings → Secrets and variables → Actions, add secrets `TAURI_SIGNING_PRIVATE_KEY` (contents of private signing key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Under Variables, add `TALK_UPDATE_PUBKEY` (public key file contents) and `TALK_UPDATE_BASE_URL` (HTTPS mirror, e.g. https://updates.example.net/talk-rs).
-3. Build a new version. The pipeline signs macOS .app.tar.gz and Windows NSIS/MSI and publishes `latest.json`. If the settings are absent, the standard installers still build but automatic installation is explicitly disabled. Partial configuration fails the build rather than publishing unsigned update artifacts.
-4. Mirror the signed assets from the private Release at `BASE/vVERSION/<filename>`, and publish `latest.json` at `BASE/latest.json` last. The mirror is separate from Nextcloud logins and need not be the Nextcloud host. Restrict write access to the mirror; HTTPS and signatures are mandatory. For a private/intranet deployment, the mirror can be reachable only on the private network.
-5. Install the first signed build manually. It checks on startup and every six hours, and offers a confirmed install. Never change the signing key without a trusted migration. An existing unsigned build needs one manual in-place upgrade to a signed build; it does not need to be uninstalled first. Installer signing/notarization by Apple/Windows is separate.
+Automatic updates are intentionally removed. GitHub Releases is the only release channel; no updater mirror, signing key, PAT, in-app downloader or scheduled update check is required.
 
-The assistant cannot provision GitHub secret values using the connected GitHub interface. No private key, password, token, or mirror credentials are committed. The unsigned preview displays an explicit status and links to private Releases.
+## Windows (10/11 x64)
 
+1. Download the new `Talk.Desktop.RS_VERSION_x64-setup.exe` and `SHA256SUMS.txt` from the same trusted private Release.
+2. Verify the SHA-256 (PowerShell: `Get-FileHash .\Talk.Desktop.RS_VERSION_x64-setup.exe -Algorithm SHA256`). The digest must match the manifest.
+3. Double-click the EXE. For a fresh installation, follow the normal wizard. For an existing per-user NSIS installation, setup detects the registered location, uses that location and skips the uninstall/installation-directory choices. No separate uninstall, command file or /UPDATE flag.
+4. If Talk is running, save work, select Quit Talk in Settings or the tray menu, then choose Retry. Setup does not force-kill a running client on the same-scope upgrade path. Silent installation fails if the process still holds the executable. If the process cannot be verified as closed, setup refuses to replace it.
+5. Finish setup and launch the new version. Verify accounts, existing session, cache, theme and notification settings.
 
-## Manual Windows in-place upgrade (no signing infrastructure needed)
+The installer does not delete AppData, credentials, or WebView user data on the in-place path. Bundle identifier, credential service, account IDs and cache format are unchanged. Process-only caches and unsaved work are not durable across restart; save work before upgrading. Keep the same Windows user and install type. Downgrades, incomplete previous NSIS installs, a conflicting path, or a detected matching MSI are rejected. MSI users should upgrade with the MSI package, not switch to EXE. Windows may still show SmartScreen because Authenticode signing and reputation are separate from SHA-256 verification. Do not disable Windows security protections.
 
-Keep the existing per-user NSIS installation; do not switch to MSI. Quit Talk completely from the Settings dialog or tray menu. Download the new setup EXE and `Update-TalkDesktopRS.cmd` from the same trusted release into the same directory. Run the CMD; it checks that the exact matching EXE has the expected SHA-256, then starts NSIS in passive update mode and restarts Talk. Alternatively, use PowerShell:
+For older releases, their historical CMD launcher and /UPDATE behavior remain unchanged. They are not required for v1.9.1 and later. Existing release files are immutable.
 
-```powershell
-& ".\Talk.Desktop.RS_1.2.0_x64-setup.exe" /P /UPDATE /R
-```
+## macOS (14+ Apple Silicon)
 
-The switch preserves normal app data and avoids a separate manual uninstall. Do not use /DELETEAPPDATA. If an older installation used MSI or a different install scope, use the corresponding installer instead. The CMD's checksum binds it to the matching release file; it is not a code signing certificate or a substitute for a trusted download source.
+Quit Talk, validate the DMG SHA-256, drag the new app to Applications and choose Replace. Do not remove the application support directory or Keychain entries. The package uses ad-hoc signing; Developer ID signing/notarization is not configured.
 
-The Windows CI gate installs the published 1.1.1 NSIS package into an isolated build-runner directory, seeds disposable account/settings metadata, upgrades to the new NSIS executable with /UPDATE, checks the metadata hashes and requires the new exact version's UI-ready marker and main window. This does not test OS credential vault entries or real server login.
+## Acceptance
+
+CI uses a disposable Windows runner, fresh package, pinned published v1.9.0 EXE, refusal while running, then new EXE /S with no /UPDATE or /D. It checks synthetic account/settings/offline cache hashes and the exact new UI-ready marker. This does not prove real credential-vault persistence or validate interactive install screens on physical Windows 10 and 11. Follow the versioned handoff for those tests.
