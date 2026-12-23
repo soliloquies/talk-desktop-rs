@@ -1,3 +1,10 @@
+## v1.7.0 — Native Nextcloud Calendar preview
+
+- Discover account-specific calendar collections through authenticated CalDAV, then query the month range with server-side recurrence expansion. Add an independent Calendar workspace with date navigation, day agenda and event details.
+- Create timed and all-day appointments, descriptions, locations and optional server-side VALARM display reminders; edit/delete supported simple RS-created events with ETag conflict protection.
+- Preserve read-only, recurring and invitation event safety: complex or externally created appointments are shown but not overwritten. No native meeting controls, attendee scheduling or background calendar reminder service.
+- Add same-origin and path validation, bounded XML responses, timezone conversion, iCalendar escaping and regression coverage. Real Nextcloud and device acceptance remains required.
+
 ## v1.6.0 — WebUI messaging workflow alignment
 
 - Add searchable emoji reaction picker and per-emoji reactor lists using Talk's reaction API; existing reactions can be removed.
