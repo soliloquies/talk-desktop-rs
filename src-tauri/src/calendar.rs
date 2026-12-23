@@ -130,7 +130,7 @@ fn parse_events(s:&str,href:&str,etag:&str)->(Vec<Event>,usize){
                 let start=start_field.and_then(|(k,v)|time(k,v));
                 if let Some((start,all_day))=start{
                     let explicit=if kind=="VTODO"{field(v,"DUE")}else{field(v,"DTEND")};
-                    let end=explicit.and_then(|(k,v)|if kind=="VTODO"&&all_day{duration_end(k,v,"P1D")}else{time(k,v).map(|x|x.0)}).or_else(||start_field.and_then(|(k,v)|field(v,"DURATION").and_then(|(_,d)|duration_end(k,v,d)))).unwrap_or_else(||if all_day{start_field.and_then(|(k,v)|duration_end(k,v,"P1D")).unwrap_or_default()}else{String::new()});
+                    let end=explicit.and_then(|(k,v)|if kind=="VTODO"&&all_day{duration_end(k,v,"P1D")}else{time(k,v).map(|x|x.0)}).or_else(||start_field.and_then(|(k,value)|field(v,"DURATION").and_then(|(_,d)|duration_end(k,value,d)))).unwrap_or_else(||if all_day{start_field.and_then(|(k,v)|duration_end(k,v,"P1D")).unwrap_or_default()}else{String::new()});
                     let uid=get("UID");let recurring=field(v,"RECURRENCE-ID").is_some()||field(v,"RRULE").is_some()||field(v,"RDATE").is_some();
                     let editable=kind=="VEVENT"&&total==1&&!recurring&&uid.ends_with("@talk-desktop-rs")&&!etag.is_empty();
                     let reminder=field(v,"TRIGGER").and_then(|(_,t)|t.strip_prefix("-PT")).and_then(|t|t.strip_suffix('M')).and_then(|t|t.parse().ok());
