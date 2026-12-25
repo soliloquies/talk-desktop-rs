@@ -84,6 +84,7 @@ function reminderPanel(m){
 }
 function messageOptions(m){
  const x=open("Message options");if(!x)return;body.append(make("div",M.preview(m),"messageToolPreview"));
+ if(editableMessage(m))body.append(button("Edit message",()=>{if(active(x)){close();contextMessage(m,"edit");}}));
  if(M.text(m))body.append(button("Copy message text",async()=>{try{await navigator.clipboard.writeText(M.text(m));if(active(x)){close();notice("Message copied.");}}catch{if(active(x)){const copy=make("textarea");copy.value=M.text(m);copy.readOnly=true;body.append(copy);copy.select();status.textContent="Clipboard access unavailable. Copy the selected text.";}}}));
  if(!offlineRoom&&String(m.message??"").trim()&&!Object.keys(m.messageParameters||{}).length)body.append(button("Forward text…",()=>forwardText(m)));
  if(!offlineRoom&&supported("remind-me-later"))body.append(button("Remind me later…",()=>reminderPanel(m)));

@@ -14,7 +14,7 @@
   if(!Number.isSafeInteger(pid)||pid<=0||pid===id||!original)return;
   if(m.systemMessage==="message_deleted"){
    rows.set(pid,{id:pid,timestamp:original.timestamp,messageType:"comment_deleted",message:"Message deleted"});
-  }else if(m.systemMessage==="message_edited"&&p.message!=null)rows.set(pid,p);
+  }else if(m.systemMessage==="message_edited"&&p.message!=null)rows.set(pid,{...original,...p});
   else if(isReactionEvent(m)&&!p.deleted&&!isTimelineMutation(original)&&original.messageType!=="comment_deleted"){
    // A revoke can target another event. Only update a loaded real message.
    // Replace server totals, never increment/decrement locally (replays may repeat).
@@ -24,7 +24,22 @@
    }
   }
  };
- const own=(m,a)=>m?.actorType==="users"&&String(m.actorId)===String(a?.username);
+ // Room actor identity is the server's authenticated participant, unlike a login alias.
+ const own=(m,a,r)=>{
+  if(!a||!m?.actorId)return false;
+  if(r?.actorType&&r?.actorId)return m.actorType===r.actorType&&String(m.actorId)===String(r.actorId);
+  return m.actorType==="users"&&String(m.actorId)===String(a.username);
+ };
+ const editText=m=>{
+  let value=String(m?.message??"");
+  for(const [key,param] of Object.entries(m?.messageParameters||{})){
+   // Reconstruct mention syntax instead of silently replacing IDs with display names.
+   if(!["user","guest","group","call"].includes(param?.type)||!param.id||/["\r\n]/.test(String(param.id)))return null;
+   const id=String(param.id);value=value.split("{"+key+"}").join("@"+(/[ /]/.test(id)?'"'+id+'"':id));
+  }
+  return value;
+ };
+ const canEdit=(m,a,r)=>own(m,a,r)&&!isSystem(m)&&!isTimelineMutation(m)&&(!m.messageType||m.messageType==="comment")&&m.isEditable!==false&&Number(r?.readOnly)!==1&&!!editText(m)?.trim();
  const visible=(rooms,filter,query)=>rooms.filter(r=>(filter==="archived"?!!r.isArchived:!r.isArchived)&&(filter!=="unread"||Number(r.unreadMessages)>0)&&(filter!=="favorite"||r.isFavorite)&&String(r.displayName||r.name||"").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(!!b.isFavorite)-Number(!!a.isFavorite)||Number(b.lastActivity||0)-Number(a.lastActivity||0));
  const shouldNotify=r=>{const level=Number(r.notificationLevel??0);return level===1||(level===0&&Number(r.type)===1)||((level===2||level===0)&&!!r.unreadMention);};
  const pollId=m=>{const p=Object.values(m?.messageParameters||{}).find(v=>v?.type==="poll"&&/^\d+$/.test(String(v.id)));return p&&Number(p.id)>0?Number(p.id):null;};
@@ -58,5 +73,5 @@
   add(name,elapsed){if(!Number.isFinite(elapsed)||elapsed<0)return;let v=this.samples.get(name);if(!v){v=[];this.samples.set(name,v);}v.push(elapsed);if(v.length>this.cap)v.shift();}
   summary(){return Object.fromEntries([...this.samples].map(([name,v])=>{const a=[...v].sort((x,y)=>x-y),pct=p=>Math.round(a[Math.max(0,Math.ceil(a.length*p)-1)]);return [name,{samples:a.length,p50_ms:pct(.5),p95_ms:pct(.95)}];}));}
  }
- const api={MediaCache,boundedEach,TimingSamples,isReactionEvent,isTimelineMutation,mergeMessage,confirmedSend,dateBounds,inRange,location,mapLink,nextCursor,threadRoot,receipt,pollId,text,files,preview,isSystem,own,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
+ const api={MediaCache,boundedEach,TimingSamples,isReactionEvent,isTimelineMutation,mergeMessage,confirmedSend,dateBounds,inRange,location,mapLink,nextCursor,threadRoot,receipt,pollId,text,files,preview,isSystem,own,editText,canEdit,visible,shouldNotify};if(typeof module!=="undefined")module.exports=api;else root.TalkModel=api;
 })(typeof window!=="undefined"?window:globalThis);

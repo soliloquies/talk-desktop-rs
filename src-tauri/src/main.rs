@@ -264,6 +264,10 @@ async fn chat_action(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,t
     };
     let result=request(&core,&a,&pwd,method,&path,&[],body).await?;
     if action=="delete"{cache::forget_message(&core,&id,&token,message_id);}
+    if action=="edit" && (result["id"].as_u64()==Some(message_id) ||
+        (result["systemMessage"].as_str()==Some("message_edited") && result["parent"]["id"].as_u64()==Some(message_id))) {
+        cache::remember(&core,&id,Some(&token),&serde_json::json!([result.clone()]),true);
+    }
     Ok(result)
 }
 #[tauri::command]
