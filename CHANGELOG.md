@@ -1,3 +1,10 @@
+## v1.9.3 — Chat viewport and message editing
+
+- Reserve a stable thumbnail frame during lazy loading and decoding; only explicitly following the latest messages enables automatic bottom scrolling. History jumps center once instead of on every resize.
+- Resolve ownership from the authenticated conversation actor rather than the login alias; expose Edit on the toolbar and in Message options for supported own text messages.
+- Save via the existing authenticated edit endpoint, apply the returned edit event to the original message, retain the draft on cancel or denial, and do not jump to the latest message when editing.
+- Existing attachments, credentials and installer identity remain unchanged. Formal release authorized by owner, gated on UI and both native build/upgrade smoke checks. Real-server acceptance remains pending.
+
 ## v1.9.2 — Talk attachment storage fix
 
 - Store uploaded chat photos, videos, files and voice messages in the account's configured Talk attachment folder (default `/Talk`) rather than creating one `TalkRS-UUID` root folder per upload. Create the configured directory only if it is missing.

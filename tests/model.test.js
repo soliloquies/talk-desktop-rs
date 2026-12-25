@@ -104,3 +104,20 @@ test("performance samples are bounded and percentiles use elapsed milliseconds",
  r.add("sync",NaN);r.add("sync",-10);
  assert.deepEqual(r.summary(),{sync:{samples:4,p50_ms:4,p95_ms:6}});
 });
+
+test("edit ownership uses authenticated room ID and never login alias when present",()=>{
+ const account={username:"login@example.com"},room={actorType:"users",actorId:"uid-1",readOnly:0};
+ const original={id:5,messageType:"comment",actorType:"users",actorId:"uid-1",message:"hello"};
+ assert.equal(M.canEdit(original,account,room),true);
+ assert.equal(M.canEdit({...original,actorId:account.username},account,room),false);
+ assert.equal(M.canEdit({...original,actorType:"guests"},account,room),false);
+ assert.equal(M.canEdit(original,account,{...room,readOnly:1}),false);
+ assert.equal(M.canEdit({...original,messageType:"comment_deleted"},account,room),false);
+ assert.equal(M.canEdit({...original,isEditable:false},account,room),false);
+ assert.equal(M.canEdit({...original,message:"{file}",messageParameters:{file:{type:"file",id:"1"}}},account,room),false);
+ assert.equal(M.editText({message:"hi {mention}",messageParameters:{mention:{type:"user",id:"alice",name:"Alice"}}}),"hi @alice");
+ const messages=new Map([[5,{...original,parent:{id:4}}]]);
+ M.mergeMessage(messages,{id:6,systemMessage:"message_edited",messageType:"system",parent:{id:5,message:"updated",lastEditTimestamp:123}});
+ assert.equal(messages.get(5).message,"updated");assert.equal(messages.get(5).parent.id,4);
+ assert.equal(M.isTimelineMutation(messages.get(6)),true);
+});

@@ -32,3 +32,9 @@ main{border-radius:13px 0 0 13px;background:var(--panel);border-left:1px solid v
 .mine .messageActions{left:auto;right:0}.message:hover,.message:focus-within{z-index:5}.messageActions button{width:36px;height:36px;padding:6px}.messageActions .uiIcon{width:20px;height:20px}
 .messageActions:hover,.messageActions:focus-within{opacity:1;pointer-events:auto}
 [data-offline-room=true] .messageActions{visibility:hidden;pointer-events:none}
+
+/* The preview and placeholder occupy exactly the same frame, including while
+   the data URI is decoding; no intrinsic image size can reflow the timeline. */
+#messages .imageAttachment .imageThumb{position:relative;width:320px;max-width:100%;height:210px;display:grid;place-items:center;background:var(--bg)}
+#messages .imageAttachment .imageThumb img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;margin:0}
+#messages .imageAttachment .thumbPlaceholder{padding:12px;text-align:center}
