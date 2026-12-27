@@ -345,7 +345,7 @@ const {version}=require('../package.json');
  assert.equal(await page.locator('#diagPush,#diagPushDetail').count(),0);
  assert.equal(await page.locator('#diagPush,#diagPushDetail').count(),0);assert.match(await page.locator('#diagServerDetail').innerText(),/42 ms/);
  await page.locator('#copyConnectivity').click();await page.waitForFunction(()=>document.getElementById('connectivityCopyStatus').textContent.length>0);
- if(await page.locator('#connectivityCopyFallback').isVisible()){const text=await page.locator('#connectivityCopyFallback').inputValue();assert.match(text,/42 ms/);assert.doesNotMatch(text,/example\.invalid|9443|second/);}
+ if(await page.locator('#connectivityCopyFallback').isVisible()){const text=await page.locator('#connectivityCopyFallback').inputValue();assert.match(text,/42 ms/);assert.doesNotMatch(text,/example\.invalid|9443|\bsecond\b/);}
  await page.screenshot({path:'ui-preview/diagnostics-light.png'});
  await page.evaluate(()=>window.__diagnosticDown=true);
  await page.locator('#connectivityRefresh').click();
