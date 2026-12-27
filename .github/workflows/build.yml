@@ -15,7 +15,6 @@ concurrency:
 
 jobs:
   ui:
-    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release v1.9.3 from verified PR artifacts') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -46,11 +45,13 @@ jobs:
           - runner: windows-latest
             target: x86_64-pc-windows-msvc
             label: windows-x64
-            bundles: nsis,msi
+            bundles: nsis
+            artifact: nsis/*-setup.exe
           - runner: macos-15
             target: aarch64-apple-darwin
             label: macos-arm64
             bundles: dmg
+            artifact: dmg/*.dmg
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -85,10 +86,7 @@ jobs:
         with:
           name: TalkDesktopRS-${{ matrix.label }}
           if-no-files-found: error
-          path: |
-            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
-            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
-            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.artifact }}
 
   publish:
     needs: build
@@ -117,12 +115,11 @@ jobs:
             exit 0
           fi
           mkdir release
-          find binaries -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' \) -exec cp {} release/ \;
+          find binaries -type f \( -name '*.dmg' -o -name '*.exe' \) -exec cp {} release/ \;
           # GitHub normalizes spaces in release assets; hash the exact published names.
           python3 -c 'from pathlib import Path; root=Path("release"); [(p.rename(p.with_name(p.name.replace(" ", ".")))) for p in root.iterdir() if " " in p.name]'
-          test "$(find release -name '*.dmg' | wc -l)" -ge 1
-          test "$(find release -name '*.exe' | wc -l)" -ge 1
-          test "$(find release -name '*.msi' | wc -l)" -ge 1
+          test "$(find release -name '*.dmg' | wc -l)" -eq 1
+          test "$(find release -name '*.exe' | wc -l)" -eq 1
           (cd release && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -printf '%f\n' | sort | xargs -d '\n' sha256sum > SHA256SUMS.txt)
           python3 scripts/release_notes.py "$version" CHANGELOG.md release-notes.md
           if [[ "$tag" == "v1.9.1" ]]; then
@@ -135,101 +132,3 @@ jobs:
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --notes-file release-notes.md
           fi
 
-
-  # One-time, owner-authorized promotion of the already validated v1.9.3 binaries.
-  # Normal builds for all other pushes/dispatches are unchanged.
-  promote-v193:
-    if: github.repository == 'soliloquies/talk-desktop-rs' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release v1.9.3 from verified PR artifacts'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Verify tested source and prior CI gates
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tested=acbf5f78dcf072d26c04de6d0ef01f15a0360508
-          target=$(git rev-parse HEAD^)
-          git diff --quiet "$tested" "$target"
-          test "$(git diff --name-only "$target" HEAD)" = '.github/workflows/build.yml'
-          test "$(node -p 'require("./package.json").version')" = '1.9.3'
-          gh api "repos/$GITHUB_REPOSITORY/pulls/3" > pr.json
-          jq -e --arg tested "$tested" --arg target "$target" '.merged == true and .head.sha == $tested and .base.ref == "main" and .merge_commit_sha == $target' pr.json >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51705368264" > run.json
-          jq -e --arg tested "$tested" '.head_sha == $tested and .event == "pull_request" and .status == "completed" and .conclusion == "success"' run.json >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51705368264/jobs?per_page=100" > jobs.json
-          python3 - <<'PYGATES'
-          import json
-          jobs=json.load(open('jobs.json'))['jobs']
-          def check(name, required):
-              found=[j for j in jobs if j['name']==name]
-              assert len(found)==1, name
-              j=found[0]
-              assert j['status']=='completed' and j['conclusion']=='success', name
-              for step in required:
-                  assert any(s['name']==step and s['status']=='completed' and s['conclusion']=='success' for s in j['steps']), (name,step)
-          check('ui',['Run npm run check','Validate release notes','Run node tests/ui-smoke.cjs'])
-          check('build (macos-15, aarch64-apple-darwin, macos-arm64, dmg)',['Test Rust protocol helpers','Compile and bundle','macOS DMG signature, architecture and startup smoke','Run actions/upload-artifact@v4'])
-          check('build (windows-latest, x86_64-pc-windows-msvc, windows-x64, nsis,msi)',['Test Rust protocol helpers','Compile and bundle','Windows installed-app upgrade and startup smoke','Run actions/upload-artifact@v4'])
-          PYGATES
-          echo "RELEASE_TARGET=$target" >> "$GITHUB_ENV"
-      - name: Download and verify original build artifacts
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir -p original release
-          fetch_artifact() {
-            local id="$1" name="$2" digest="$3"
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "original/$id.json"
-            jq -e --arg name "$name" --arg digest "sha256:$digest" '.name == $name and .expired == false and .digest == $digest and .workflow_run.id == 51705368264 and .workflow_run.head_sha == "acbf5f78dcf072d26c04de6d0ef01f15a0360508"' "original/$id.json" >/dev/null
-            curl --fail --silent --show-error --location --retry 3 \
-              --header "Authorization: Bearer $GH_TOKEN" \
-              --header 'Accept: application/vnd.github+json' \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" \
-              --output "original/$id.zip"
-            echo "$digest  original/$id.zip" | sha256sum --check --strict
-          }
-          fetch_artifact 17817982554 TalkDesktopRS-windows-x64 41647248cad26b2954cf284d197c8cf01512374cd5ae11cb43d76767c89d5cf0
-          fetch_artifact 17817435363 TalkDesktopRS-macos-arm64 043172b148741a59e576fb20bc688de48abd08155620b0401cbe0d91c9b632aa
-          python3 - <<'PYASSETS'
-          import zipfile, pathlib, shutil
-          out=pathlib.Path('release')
-          for aid, extensions in [('17817982554', {'.exe','.msi'}),('17817435363',{'.dmg'})]:
-              with zipfile.ZipFile(f'original/{aid}.zip') as z:
-                  found={}
-                  for item in z.infolist():
-                      if item.is_dir(): continue
-                      name=pathlib.PurePosixPath(item.filename).name.replace(' ','.')
-                      suffix=pathlib.Path(name).suffix.lower()
-                      if suffix not in extensions: continue
-                      assert suffix not in found and '1.9.3' in name, name
-                      assert name.startswith('Talk.Desktop.RS_1.9.3_'), name
-                      found[suffix]=name
-                      with z.open(item) as src, (out/name).open('xb') as dst:
-                          shutil.copyfileobj(src,dst)
-                  assert set(found)==extensions, (aid,found)
-          PYASSETS
-          (cd release && find . -maxdepth 1 -type f -printf '%f\n' | sort | xargs -d '\n' sha256sum > SHA256SUMS.txt)
-          python3 scripts/release_notes.py 1.9.3 CHANGELOG.md release-notes.md
-      - name: Publish verified v1.9.3 assets without rebuilding
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test -n "$RELEASE_TARGET"
-          if gh release view v1.9.3 >/dev/null 2>&1; then
-            echo 'v1.9.3 already exists; refusing to modify it'
-            exit 1
-          fi
-          gh release create v1.9.3 release/* --target "$RELEASE_TARGET" --title 'Talk Desktop RS v1.9.3 — Chat Viewport and Editing Fix' --latest --notes-file release-notes.md

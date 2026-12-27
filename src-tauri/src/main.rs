@@ -541,6 +541,28 @@ fn quit_talk(window:tauri::WebviewWindow)->Res<()>{
     window.app_handle().exit(0);
     Ok(())
 }
+// Keep the native frame: DWM owns rounded corners, snap, resize and maximize.
+// Windows 10 does not implement this preference; failure is intentionally non-fatal.
+#[cfg(target_os="windows")]
+fn prefer_rounded_main_window(app: &tauri::AppHandle) {
+    use std::ffi::c_void;
+    #[link(name="dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(hwnd: *mut c_void, attribute: u32, value: *const c_void, size: u32) -> i32;
+    }
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWCP_ROUND: u32 = 2;
+    if let Some(window) = app.get_webview_window("main") {
+        if let Ok(hwnd) = window.hwnd() {
+            let preference = DWMWCP_ROUND;
+            // SAFETY: valid HWND from Tauri and a live u32 of the documented size.
+            unsafe {
+                let _ = DwmSetWindowAttribute(hwnd.0 as *mut c_void, DWMWA_WINDOW_CORNER_PREFERENCE,
+                    (&preference as *const u32).cast(), std::mem::size_of::<u32>() as u32);
+            }
+        }
+    }
+}
 fn main(){
     startup::record("process-start");
     // Release Windows binaries have no console; never log panic payloads (may contain private data).
@@ -553,6 +575,8 @@ fn main(){
         .plugin(tauri_plugin_notification::init());
     let result=builder.on_window_event(desktop::window_event).setup(|app|{
       startup::record("setup-start");
+      #[cfg(target_os="windows")]
+      prefer_rounded_main_window(app.handle());
       let directory=app.path().app_data_dir()?;
       startup::record("account-load");
       let accounts=match fs::read(directory.join("accounts.json")){

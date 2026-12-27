@@ -11,9 +11,29 @@ for(const [id,menuId] of menus){
 }
 document.addEventListener("pointerdown",e=>{if(!e.target.closest(".disclosure"))closeMenus();});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){const open=menus.find(([,m])=>!byId(m).hidden);if(open){closeMenus();byId(open[0]).focus();}}});
-window.RSWorkspace={closeMenus};
+const hint=byId("accountHint");let hintTimer=null,hintTarget=null;
+function hideAccountHint(){clearTimeout(hintTimer);hintTarget=null;hint.hidden=true;}
+function bindAccountHint(button,account,status){
+ const show=()=>{hideAccountHint();hintTarget=button;hintTimer=setTimeout(()=>{
+  if(hintTarget!==button||!button.isConnected)return;
+  let host;try{host=new URL(account.server).host;}catch{host=account.server;}
+  hint.replaceChildren(make("strong",account.displayName||account.username),make("span",account.username+" · "+host),make("small",status));hint.hidden=false;
+  const r=button.getBoundingClientRect(),h=hint.getBoundingClientRect();hint.style.left=Math.min(r.right+8,innerWidth-h.width-8)+"px";hint.style.top=Math.max(8,Math.min(r.top+(r.height-h.height)/2,innerHeight-h.height-8))+"px";
+ },300);};
+ const hide=()=>{if(hintTarget===button)hideAccountHint();};
+ button.addEventListener("pointerenter",show);button.addEventListener("pointerleave",hide);button.addEventListener("focus",show);button.addEventListener("blur",hide);button.addEventListener("click",hide);
+}
+byId("accountRail").addEventListener("scroll",hideAccountHint);window.addEventListener("resize",hideAccountHint);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")hideAccountHint();});
+function settingsPage(key){for(const b of document.querySelectorAll("[data-settings-page]"))b.setAttribute("aria-pressed",String(b.dataset.settingsPage===key));for(const panel of document.querySelectorAll("[data-settings-panel]"))panel.hidden=panel.dataset.settingsPanel!==key;document.querySelector(".settingsContent").scrollTop=0;}
+for(const b of document.querySelectorAll("[data-settings-page]"))b.addEventListener("click",()=>settingsPage(b.dataset.settingsPage));
+function updateNav(filter){const archived=filter==="archived";byId("sidebarTitle").textContent=archived?"Archived":"Chats";byId("workspaceHome").setAttribute("aria-current",archived?"false":"page");byId("archiveNav").setAttribute("aria-current",archived?"page":"false");}
+window.RSWorkspace={closeMenus,bindAccountHint,hideAccountHint,settingsPage,updateNav};
+// Mocked/fast IPC may have populated accounts before this script initialized.
+if(accounts.length)renderRail();
 byId("toggleSidebar").onclick=()=>{const side=byId("conversationSidebar");side.hidden=!side.hidden;byId("toggleSidebar").setAttribute("aria-expanded",String(!side.hidden));closeMenus();};
-byId("workspaceHome").onclick=()=>{byId("search").value="";document.querySelector('[data-filter="all"]').click();byId("home").click();};
+byId("workspaceHome").onclick=()=>{byId("search").value="";document.querySelector('[data-filter="all"]').click();};
+byId("archiveNav").onclick=()=>{byId("search").value="";document.querySelector('[data-filter="archived"]').click();};
 byId("workspaceSettings").onclick=()=>byId("manage").click();
 byId("activeFilter").onclick=()=>document.querySelector('[data-filter="all"]').click();
 byId("pickAttachment").onclick=()=>{if(!byId("attachment").disabled)byId("attachment").click();};
@@ -22,3 +42,4 @@ byId("roomSettings").onclick=()=>byId("advancedRoom").click();
 const observer=new MutationObserver(()=>byId("details").setAttribute("aria-expanded",String(!byId("infoPanel").hidden)));
 observer.observe(byId("infoPanel"),{attributes:true,attributeFilter:["hidden"]});
 })();
+

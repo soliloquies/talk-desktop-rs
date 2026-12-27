@@ -2,7 +2,7 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v1.9.2 — maintenance release** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [latest development handoff](docs/HANDOFF-v1.9.2.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v2.0.0-alpha.1 — Modern Desktop UI preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [development handoff](docs/HANDOFF-v2.0.0-alpha.1.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Native account-scoped Nextcloud CalDAV calendar: month and daily agenda, details, new timed/all-day events and server VALARM reminders; safe conditional editing/deletion of supported RS-created events. Other/recurring/invitation events are read-only in this release.
@@ -27,7 +27,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri -- build
 ```
 
-See docs/TESTING.md for device tests. CI builds both platforms and publishes a versioned release only if EXE/MSI/DMG are all uploaded and all build and smoke gates pass. v1.9.1 was the first non-prerelease; v1.9.2 is the formal maintenance release. Prior releases remain unchanged. Real-device acceptance is separate from CI. macOS packages use ad-hoc code signing and CI validates the shipped DMG signature, ARM64 architecture and copied-app startup. They are not Apple Developer ID signed or notarized; macOS may still require per-app approval. Windows installers are unsigned and may trigger SmartScreen. Verify SHA256 and test before rollout. Never disable system-wide protection. The Windows NSIS template is derived from Tauri bundler 2.11.1 (MIT; see [license](src-tauri/nsis/LICENSE-MIT)); CLI is pinned to 2.13.1 to match its template includes.
+See docs/TESTING.md for device tests. CI builds Windows x64 NSIS setup EXE and Apple Silicon DMG only, for preview and stable releases. Publication requires both installers and all build and smoke gates to pass; SHA256SUMS.txt is retained. v1.9.1 was the first non-prerelease; v1.9.2 is the formal maintenance release. Prior releases remain unchanged. Real-device acceptance is separate from CI. macOS packages use ad-hoc code signing and CI validates the shipped DMG signature, ARM64 architecture and copied-app startup. They are not Apple Developer ID signed or notarized; macOS may still require per-app approval. Windows installers are unsigned and may trigger SmartScreen. Verify SHA256 and test before rollout. Never disable system-wide protection. The Windows NSIS template is derived from Tauri bundler 2.11.1 (MIT; see [license](src-tauri/nsis/LICENSE-MIT)); CLI is pinned to 2.13.1 to match its template includes.
 
 ## Identity
 Talk Desktop RS is independent and unofficial. The Modern Blue speech-bubble icon is original and intentionally distinguished from Nextcloud's official trademark artwork; no affiliation implied. See https://nextcloud.com/trademarks/ and https://github.com/nextcloud/talk-desktop/blob/main/REUSE.toml. Nextcloud APIs used for interoperability. Source remains private; license selection pending.
@@ -42,8 +42,9 @@ See [startup troubleshooting](docs/STARTUP.md) for Windows launch failures and p
 Download the aarch64 DMG from the release, verify its SHA256 against the release manifest, open the DMG and drag Talk Desktop RS into Applications. If a verified package is blocked only because the developer is unverified, follow [Apple’s per-app Privacy & Security approval guidance](https://support.apple.com/en-us/102445). If the app is reported damaged or signature verification fails, do not bypass the warning: report the DMG hash and the output of `codesign --verify --deep --strict --verbose=2 '/Applications/Talk Desktop RS.app'`. No system-wide Gatekeeper changes are required. Full Developer ID signing and notarization require an Apple Developer account/certificate and CI credentials.
 
 ## Windows in-place upgrade
-Download the matching x64 setup EXE and verify its SHA-256. Double-click to install or upgrade the existing per-user NSIS installation; no separate uninstall, CMD launcher or update parameters are needed. If Talk is running, save work and choose Quit Talk from Settings or the tray, then Retry in setup. The existing install directory is reused. MSI users must use the matching MSI package. See [Windows installation and manual upgrades](docs/UPDATER.md).
+Download the matching x64 setup EXE and verify its SHA-256. Double-click to install or upgrade the existing per-user NSIS installation; no separate uninstall, CMD launcher or update parameters are needed. If Talk is running, save work and choose Quit Talk from Settings or the tray, then Retry in setup. The existing install directory is reused. Historical MSI installations cannot be upgraded in-place by EXE; no new MSI packages are produced. Existing MSI users should back up and plan a separate migration before installing the NSIS edition. No automatic migration is provided. See [Windows installation and manual upgrades](docs/UPDATER.md).
 
 For current scope and acceptance milestones, see [Product direction](docs/PRODUCT-DIRECTION.md). Historical notes remain in [CHANGELOG.md](CHANGELOG.md); each release shows only its own version.
 
 Windows user acceptance: [v1.4.0 test checklist](docs/TEST-V1.4.0.md).
+

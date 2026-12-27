@@ -1,3 +1,12 @@
+## v2.0.0-alpha.1 — Modern Desktop UI V2
+
+- Replace the account rail branding and host labels with authenticated circular avatars, selected ring, unread counters and keyboard-accessible delayed account details. Keep account switching, add-account and settings actions.
+- Introduce matching graphite dark and frost light themes, workspace navigation, compact/comfortable density, bubble preference and grouped settings while preserving original account, chat and calendar handlers.
+- Retain native platform title bars and existing timeline scroll anchoring, image preview frame, attachment workflows, notification and installer identity. Calendar keeps its existing guarded modal lifecycle with a larger workspace layout.
+- Owner-approved packaging policy: Windows x64 NSIS setup EXE and macOS ARM64 DMG only for previews and stable releases; no new MSI packages. Historical release assets and installer compatibility guards are unchanged.
+- Polish icon alignment and small-window spacing: unified SVG close/calendar controls and consistent hit areas, rounded modal surfaces, native Windows 11 round-window preference with Windows 10 fallback. Existing native macOS chrome, resizing and window controls stay intact.
+- Owner approved release after UI polish; UI regression and cross-platform build/installed smoke gates plus real-device and server acceptance remain required.
+
 ## v1.9.3 — Chat viewport and message editing
 
 - Reserve a stable thumbnail frame during lazy loading and decoding; only explicitly following the latest messages enables automatic bottom scrolling. History jumps center once instead of on every resize.
@@ -236,3 +245,4 @@
 
 - Rust/Tauri app, multi-account authorization, text messages, recent history, account switching and browser call handoff.
 - CI Windows x64 and macOS ARM64.
+
