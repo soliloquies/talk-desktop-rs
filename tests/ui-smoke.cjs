@@ -19,6 +19,17 @@ const {version}=require('../package.json');
  },version);
  await page.goto(require('node:url').pathToFileURL(require('node:path').resolve('src/index.html')).href);
  await page.waitForFunction(()=>window.__calls.some(x=>x.cmd==='ui_ready'));
+
+ // Compare SVG center to its actual hit target, not text baseline or viewport.
+ const assertCentered=async selector=>{
+   const controls=page.locator(selector);
+   for(let i=0;i<await controls.count();i++){
+     const control=controls.nth(i);if(!await control.isVisible())continue;
+     const g=await control.evaluate(el=>{const a=el.getBoundingClientRect(),svg=el.querySelector('svg.uiIcon');if(!svg)return null;const b=svg.getBoundingClientRect();return {id:el.id||el.className,dx:Math.abs(a.left+a.width/2-b.left-b.width/2),dy:Math.abs(a.top+a.height/2-b.top-b.height/2),w:a.width,h:a.height};});
+     assert.ok(g&&g.dx<=1&&g.dy<=1&&g.w>=24&&g.h>=24,JSON.stringify(g));
+   }
+ };
+
  await page.locator('#accountRail .avatarAccount').first().waitFor();
  assert.equal(await page.locator('.rail .mark, #accountRail .accountShort').count(),0);
  assert.equal(await page.locator('#accountRail .avatarAccount').count(),2);
@@ -31,7 +42,8 @@ const {version}=require('../package.json');
  await page.locator('#archiveNav').click();assert.equal(await page.locator('#sidebarTitle').innerText(),'Archived');
  await page.locator('#workspaceHome').click();assert.equal(await page.locator('#sidebarTitle').innerText(),'Chats');
  await page.locator('#manage').click();
- await page.locator('#theme').selectOption('dark');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+ await assertCentered('#closeManage');
+ await page.locator('#theme').selectOption('dark');await assertCentered('#closeManage');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
  await page.locator('#density').selectOption('compact');assert.equal(await page.locator('html').getAttribute('data-density'),'compact');
  await page.locator('#bubbleMode').uncheck();assert.equal(await page.locator('html').getAttribute('data-bubbles'),'false');
  await page.locator('#density').selectOption('comfortable');await page.locator('#bubbleMode').check();
@@ -116,6 +128,7 @@ const {version}=require('../package.json');
  await page.locator('#messages').hover();await page.mouse.wheel(0,-650);await page.waitForFunction(()=>document.querySelector('#messages').scrollHeight-document.querySelector('#messages').scrollTop-document.querySelector('#messages').clientHeight>100);
  await page.locator('#messages .message').last().evaluate(e=>{e.style.minHeight='200px';});await page.waitForTimeout(100);assert.equal(await atBottom(),false);await page.locator('#messages .message').last().evaluate(e=>{e.style.minHeight='';});await page.locator('#jumpBottom').click();
  await page.getByRole('button',{name:'Conversation details'}).click();
+ await assertCentered('#closeInfo');
  await page.getByRole('button',{name:'Members',exact:true}).click();await page.locator('#members').getByText('Alice',{exact:true}).waitFor();
  await page.locator('#closeInfo').click();
  await page.locator('#historySearch').click();await page.locator('#sideHistoryQuery').fill('Message');await page.getByRole('button',{name:'Choose from date'}).click();await page.getByLabel('Calendar year').selectOption('2026');await page.getByLabel('Calendar month').selectOption('3');await page.screenshot({path:'ui-preview/history-calendar.png'});await page.getByRole('button',{name:'2026-04-01',exact:true}).click();assert.equal(await page.getByLabel('From date',{exact:true}).inputValue(),'2026-04-01');await page.getByLabel('Date range').selectOption('all');assert.equal(await page.getByLabel('From date',{exact:true}).inputValue(),'');await page.getByLabel('From date',{exact:true}).fill('2025-01-01');await page.getByLabel('To date',{exact:true}).fill('2026-12-31');await page.locator('#sideHistoryForm').getByRole('button',{name:'Search',exact:true}).click();await page.getByText('Searching history…',{exact:true}).waitFor();await page.screenshot({path:'ui-preview/history-searching.png'});await page.getByRole('button',{name:'Pause',exact:true}).click();await page.getByText('1 matches · 50 messages checked').waitFor();await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.cmd==='history_search').length),1);await page.getByRole('button',{name:'Resume search'}).click();await page.getByText('2 matches · 65 messages checked · End of available history').waitFor();assert.ok(await page.evaluate(()=>window.__calls.some(x=>x.cmd==='history_search'&&x.args.fromTs>0&&x.args.untilTs>x.args.fromTs)));await page.evaluate(()=>{busyByGeneration.add(generation);setTimeout(()=>busyByGeneration.delete(generation),300);});await page.locator('.historyResult').filter({hasText:'Old match outside the timeline'}).getByRole('button',{name:'Show in chat'}).click();await page.locator('#messages').getByText('Old match outside the timeline').waitFor();await page.locator('#messages .highlightMessage[data-mid="9001"]').waitFor();assert.ok(await page.locator('#messages').getByText('Earlier context').count());await page.locator('#closeInfo').click();await page.locator('#jumpBottom').click();await page.locator('#messages').getByText('Product').waitFor();
@@ -164,6 +177,7 @@ const {version}=require('../package.json');
    const layout=await page.evaluate(()=>{const c=document.querySelector('#composer').getBoundingClientRect(),a=document.querySelector('.app').getBoundingClientRect(),m=document.querySelector('#messages');return {doc:document.documentElement.scrollHeight,viewport:innerHeight,composer:c.bottom,app:a.bottom,scroll:m.scrollHeight>m.clientHeight,width:document.documentElement.scrollWidth};});
    assert.equal(layout.doc,layout.viewport);assert.ok(layout.composer<=height+1);assert.equal(layout.width,width);assert.ok(layout.scroll);
    assert.ok(await page.evaluate(()=>['toggleSidebar','historySearch','roomMenuToggle','details','composeMenuToggle','emojiToggle','sendButton'].every(id=>{const r=document.getElementById(id).getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1})));
+   await assertCentered('#add,#manage,#refresh,#newRoom,#filterToggle,#toggleSidebar,#historySearch,#roomMenuToggle,#details,#composeMenuToggle,#emojiToggle,#sendButton');
    console.log(width,height,layout);if(width===760)await page.screenshot({path:'ui-preview/workspace-compact.png'});
 
  }
@@ -191,7 +205,7 @@ const {version}=require('../package.json');
  assert.equal(await input.inputValue(),'**Bold***Italic*');await input.fill('');
  await input.evaluate(e=>{const dt=new DataTransfer();dt.setData('text/html','<strong><a href="https://example.org/product?q=long">Product name</a></strong>');e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});assert.equal(await input.inputValue(),'**[Product name](https://example.org/product?q=long)**');await input.fill('');
  await input.evaluate(e=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1kAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'clipboard.png',{type:'image/png'}));e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});
- await page.getByText('clipboard.png',{exact:true}).waitFor();await page.locator('.draftPreview img:not([hidden])').waitFor();
+ await page.getByText('clipboard.png',{exact:true}).waitFor();await assertCentered('.removeAttachment');await page.locator('.draftPreview img:not([hidden])').waitFor();
  await page.locator('#messages').evaluate(e=>{const dt=new DataTransfer();dt.items.add(new File(['video'],'sample.mp4',{type:'video/mp4'}));e.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));});
  await page.getByText('sample.mp4',{exact:true}).waitFor();assert.equal(await page.locator('.draftPreview video').count(),1);
  assert.equal(await page.evaluate(()=>window.__calls.filter(x=>x.cmd==='upload_file').length),0);
@@ -245,6 +259,7 @@ const {version}=require('../package.json');
  assert.deepEqual(await page.evaluate(()=>window.__calls.filter(x=>x.cmd==='open_workspace').map(x=>x.args.id)),['a','b']);
  // Calendar is scoped to the second account; read-only calendar, creation and conflict handling.
  await page.locator('#calendarNav').click();
+ await assertCentered('#calClose,#calPrev,#calNext');
  await page.locator('#calAgenda').getByRole('button',{name:/Test calendar event/}).waitFor();
  assert.ok(await page.evaluate(()=>window.__calls.some(x=>x.cmd==='calendar_list'&&x.args.id==='b')));
  assert.equal(await page.locator('#calChoice').inputValue(),'all');

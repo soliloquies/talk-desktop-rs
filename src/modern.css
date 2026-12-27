@@ -93,3 +93,49 @@ main{border:none;border-radius:0;background:var(--panel)}
 :root[data-chat-size="18"]{--rs-chat-size:18px}
 #messages .bubble,#composer textarea#message,.appearancePreview{font-size:var(--rs-chat-size)}
 :root[data-wallpaper=gradient] #messages,:root[data-wallpaper=gradient] .appearancePreview{background:linear-gradient(135deg,var(--panel),var(--bg))}
+
+/* V2 polish — square hit areas, balanced icon boxes and consistent panel edges. */
+:root{--rs-window-radius:16px;--rs-control-size:34px;--rs-icon-size:20px}
+.iconButton,.rail .railButton,.messageActions button,.removeAttachment{
+ display:grid;place-items:center;align-content:center;justify-content:center;
+ padding:0;line-height:1;flex-shrink:0;box-sizing:border-box
+}
+.iconButton>.uiIcon,.railButton>.uiIcon,.messageActions button>.uiIcon,.removeAttachment>.uiIcon{
+ display:block;width:var(--rs-icon-size);height:var(--rs-icon-size);margin:0;flex:none
+}
+button[data-icon=close]>.uiIcon,.removeAttachment>.uiIcon{width:18px;height:18px}
+.dialogTitle,.infoPanel header{align-items:center;gap:12px}
+.dialogTitle h2,.infoPanel header h2{min-width:0;line-height:1.25}
+.dialogTitle>.iconButton,.infoPanel header>.iconButton{margin:0 0 0 auto;align-self:center}
+dialog,#manageDialog,#calendarDialog{border-radius:var(--rs-window-radius)}
+.rail #accountRail{padding:4px 0}
+.rail .avatarAccount{width:44px;height:44px;min-height:44px;flex-basis:44px;padding:0}
+.rail .railButton{min-height:36px;flex:0 0 36px}
+.threadHead,.infoPanel header{height:58px}
+.threadHead .threadNames p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.headerActions{flex:none;align-items:center}
+.headerActions .iconButton,.sideTitle .iconButton{padding:0}
+.composeRow .send,.composeRow .composeTools .iconButton,.composeInput .emojiToggle,#composer .iconButton{
+ display:grid;place-items:center;padding:0;line-height:1;box-sizing:border-box
+}
+.composeRow .send>span{display:grid;place-items:center;line-height:1}
+.composeRow .send .uiIcon{margin:0}
+.composeRow .composeTools .iconButton,#composer #voiceMessage{height:36px}
+#composer .composeRow .iconButton{height:36px}
+.composeInput .emojiToggle{height:36px}
+.removeAttachment{width:28px;height:28px;align-self:center;justify-self:center}
+.messageActions{height:auto;align-items:center;flex-wrap:nowrap}
+.calToolbar #calPrev,.calToolbar #calNext{width:34px;height:34px;padding:0}
+.calToolbar #calPrev .uiIcon,.calToolbar #calNext .uiIcon{width:18px;height:18px}
+@media(max-width:900px){
+ .sidebar{padding-inline:0}
+ .rail .avatarAccount{width:42px;height:42px;min-height:42px;flex-basis:42px}
+ .headerActions .iconButton,#composer .iconButton{padding:0;min-width:0}
+ .composeRow .send{height:36px}
+ .settingsLayout{min-height:0}
+}
+@media(max-height:520px){
+ #manageDialog{padding:12px 16px}
+ .settingsLayout{min-height:0;margin-top:10px}
+ .settingsContent{max-height:calc(100vh - 100px)}
+}

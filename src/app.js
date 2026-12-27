@@ -521,7 +521,7 @@ function draftPreview(file){
 function renderAttachments(){
  clearDraftPreviews();const q=$("attachmentQueue");q.replaceChildren();const list=stagedFiles();q.hidden=!token||!list.length;
  for(const item of list){const row=make("div",null,"attachmentDraft");const preview=draftPreview(item.file);if(preview){row.classList.add("hasPreview");row.append(preview);}row.append(make("span",item.file.name,"draftFileName"),make("small",item.failed?"Unconfirmed · check chat":item.sending?"Uploading…":(item.file.size/1048576).toFixed(2)+" MiB"));
- const remove=button("×",()=>{const key=roomKey(selected,token);attachmentDrafts.set(key,stagedFiles().filter(x=>x!==item));renderAttachments();},"removeAttachment","Remove "+item.file.name);remove.disabled=!!item.sending;row.append(remove);q.append(row);}
+ const remove=button(null,()=>{const key=roomKey(selected,token);attachmentDrafts.set(key,stagedFiles().filter(x=>x!==item));renderAttachments();},"removeAttachment","Remove "+item.file.name);remove.setAttribute("aria-label","Remove "+item.file.name);remove.append(window.RSIcon("close"));remove.disabled=!!item.sending;row.append(remove);q.append(row);}
 }
 function stageFiles(files){
  if(historyWindow||!selected||!token||offlineRoom){notice("Return to latest messages in an online conversation to attach files.");return;}
