@@ -26,3 +26,8 @@ Branch/PR preview only. Do not merge/release until CI is green and owner authori
 - Post-fix local `npm run check`: 17/17 passed. Full UI smoke attempted but Chromium launcher has no installed browser binary; full PR CI and both native builds remain pending. Real-device and real-server acceptance still required.
 
 - Follow-up PR run #43 passed the version assertion, then timed out on hidden `launchAtLogin` (Settings V2 group navigation). Smoke now selects About, Desktop, Diagnostics, Notifications, then Desktop again through actual navigation, checks the active section, and preserves every existing action and assertion. Full CI remains required.
+
+## Installer scope change (2026-12-27)
+- PR run #44 (`cbd4f87c898e83366c3393765f4208c84837bbf8`): UI smoke passed; macOS ARM64 DMG build and startup/signature checks passed. Windows Rust tests, release EXE compilation and NSIS bundling passed; WiX rejected the nonnumeric prerelease identifier, preventing Windows installed smoke and upload.
+- Owner requested EXE and DMG only for all releases. Set Tauri default bundle targets to NSIS and DMG; limit each CI matrix job to its exact installer, remove MSI from artifact and publish gates, and retire the already-completed v1.9.3 one-time promotion job. Keep both-platform smoke and SHA256SUMS gates. No version bump, app code changes, user-data migration, or changes to previous releases. Historical MSI installs remain protected against in-place NSIS conversion.
+- Add packaging policy regression to existing release validation. Native build and installed Windows/macOS smoke results for this commit remain pending; real-device acceptance and owner release approval still required.
