@@ -1,0 +1,104 @@
+/* Slate Aqua — semantic palette, original UI; retain timeline and media geometry. */
+:root {
+ --rs-chrome:#f4f6f8;--bg:#e8eff4;--panel:#fff;--ink:#202c38;--muted:#536572;--line:#d6e0e7;
+ --primary:#157b93;--primary-dark:#106079;--selected:#d9eef2;--mine:#d9eef2;--theirs:#fff;
+ --rail:var(--rs-chrome);--rs-rail:var(--rs-chrome);--railtext:var(--ink);--workspace-nav:var(--rs-chrome);
+ --workspace-hover:#e6edf1;--workspace-selected:var(--selected);--workspace-accent:var(--primary);
+ --workspace-border:var(--line);--workspace-own:var(--mine);--rs-incoming:var(--theirs);--rs-action:#157b93;
+ --rs-tooltip:var(--panel);--canvas:#e8eff4;--canvas-a:#cfe3eb;--canvas-b:#f3f7f9;--avatar-bg:#d8e9ed;--avatar-ink:#286370;
+ --menu-shadow:0 8px 24px #20314022;--rs-window-radius:14px;
+}
+:root[data-theme=dark] {
+ --rs-chrome:#17212b;--bg:#202d39;--panel:#202d39;--ink:#e5edf5;--muted:#a8bac9;--line:#344452;
+ --primary:#62c5d5;--primary-dark:#12677c;--selected:#204653;--mine:#204653;--theirs:#293947;
+ --rail:var(--rs-chrome);--rs-rail:var(--rs-chrome);--railtext:var(--ink);--workspace-nav:var(--rs-chrome);
+ --workspace-hover:#293947;--workspace-selected:var(--selected);--workspace-accent:var(--primary);
+ --workspace-border:var(--line);--workspace-own:var(--mine);--rs-incoming:var(--theirs);--rs-action:#18788b;
+ --rs-tooltip:var(--panel);--canvas:#172630;--canvas-a:#22434e;--canvas-b:#182731;--avatar-bg:#35515e;--avatar-ink:#d3eef3;
+ --menu-shadow:0 8px 24px #0006;
+}
+.uiIcon{stroke-width:1.75}
+button{transition:background-color .14s ease,border-color .14s ease,color .14s ease}
+.rail,.sidebar,.workspaceTabs,.sideBottom,.sidebar footer,.threadHead,.infoPanel,.infoPanel header,.detailTabs,#composer,#macTitlebar{background:var(--rs-chrome)}
+.rail .avatarAccount.active::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:4px;background:var(--primary)}
+.rail .avatarAccount.active .profileAvatar{box-shadow:0 0 0 2px var(--rs-chrome),0 0 0 3px var(--primary)}
+.rail .avatarAccount .badge{border:2px solid var(--rs-chrome)}
+.rail .railButton{border:0}
+.app .avatar:not(.profileAvatar){background:var(--avatar-bg);color:var(--avatar-ink)}
+.workspaceTabs{padding:4px 5px;gap:3px}
+.workspaceTabs .navItem{border:0;border-radius:8px;padding:8px 3px}
+.workspaceTabs .navItem[aria-current=page]{background:var(--workspace-selected)}
+.sideHead .search input{border-radius:12px}
+.quickFilters button{border-radius:12px}
+.room{border-radius:10px;margin:2px 0}
+.room.active,.room.active:hover{background:var(--selected);box-shadow:none}
+.room.active::before{top:9px;bottom:9px}
+.room .avatar{width:40px;height:40px;flex-basis:40px}
+.roomName{font-size:13px;font-weight:650}
+.room.unseen .unread{background:var(--rs-action);color:white}
+:root[data-density=compact] .room .avatar{width:32px;height:32px;flex-basis:32px}
+.threadHead .avatar.large{width:38px;height:38px;flex-basis:38px}
+#messages{background:var(--canvas)}
+:root[data-wallpaper=gradient] #messages,:root[data-wallpaper=gradient] .appearancePreview{
+ background:radial-gradient(ellipse at 10% 0%,var(--canvas-a),transparent 65%),radial-gradient(ellipse at 100% 95%,var(--canvas-a),transparent 70%),linear-gradient(135deg,var(--canvas-b),var(--canvas))
+}
+.bubble{border-radius:14px 14px 14px 5px;background:var(--rs-incoming)}
+.mine .bubble{border-radius:14px 14px 5px 14px;background:var(--mine)}
+.meta strong{color:var(--primary);font-weight:650}
+.dateDivider{background:var(--rs-chrome);border-radius:14px}
+.composeInput{border-radius:20px;padding-inline:5px;flex-direction:row-reverse}
+.composeRow .send{border-radius:50%;width:38px;height:38px;min-width:38px}
+#composer #composeMenuToggle,#composer #voiceMessage{border-radius:50%;background:var(--panel)}
+#composer #composeMenuToggle:hover,#composer #voiceMessage:hover{background:var(--selected)}
+.messageActions,.mine .messageActions{border-radius:12px;box-shadow:var(--menu-shadow)}
+.messageActions button{width:36px;height:36px;border-radius:8px}
+.welcomeIcon .uiIcon{width:34px;height:34px}
+.popupMenu{padding:6px;gap:2px;border-radius:12px;box-shadow:var(--menu-shadow);min-width:190px}
+.popupMenu button{display:flex;align-items:center;gap:9px;min-height:36px;border-radius:8px;padding:7px 10px}
+.popupMenu button .uiIcon{width:17px;height:17px}
+.popupMenu button[hidden]{display:none}
+#manageDialog{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;border-radius:0;background:var(--rs-chrome);box-shadow:none;overflow:hidden}
+#macTitlebar:not([hidden])~#manageDialog{top:30px;height:calc(100% - 30px)}
+#manageDialog[open]{display:flex;flex-direction:column}
+#manageDialog>.dialogTitle{padding:9px 22px;border-bottom:1px solid var(--line);flex:none;min-height:52px}
+#manageDialog .settingsLayout{flex:1;min-height:0;margin:0;gap:0;grid-template-columns:clamp(170px,24vw,260px) minmax(0,1fr)}
+#manageDialog .settingsNav{padding:16px 10px;overflow:auto;gap:4px}
+#manageDialog .settingsNav button{position:relative;display:flex;align-items:center;gap:12px;min-height:42px;padding:10px 13px;border-radius:9px}
+#manageDialog .settingsNav button[aria-pressed=true]::before{content:"";position:absolute;left:0;top:8px;bottom:8px;background:var(--primary);width:3px;border-radius:3px}
+#manageDialog .settingsNav .uiIcon{width:20px;height:20px}
+#manageDialog .settingsContent{max-height:none;min-height:0;overflow:auto;padding:24px clamp(16px,4vw,52px)}
+#manageDialog .settingsContent>section{max-width:740px;margin-inline:auto}
+#manageDialog .settingsContent h3{font-size:23px;margin-bottom:18px;letter-spacing:-.025em}
+.themeChooser{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.themeChoice{display:grid;justify-items:center;gap:7px;padding:7px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+.themeChoice[aria-pressed=true]{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary);color:var(--primary);font-weight:650}
+.themeSample{height:62px;width:100%;border-radius:8px;position:relative;overflow:hidden;border:1px solid #8a99a333;background:#e8eff4}
+.themeSample.dark{background:#17212b}.themeSample.system{background:linear-gradient(125deg,#e8eff4 50%,#17212b 50%)}
+.themeSample i{position:absolute;display:block;width:52%;height:22%;border-radius:5px;top:18%;left:8%;background:#fff}
+.themeSample i+i{background:#78c6d5;top:55%;left:auto;right:8%}
+#manageDialog .settingsContent label{margin:0;padding:13px 0;border-bottom:1px solid var(--line);font-size:13px;font-weight:550;grid-template-columns:minmax(0,1fr) minmax(140px,205px);align-items:center;gap:12px}
+#manageDialog .settingsContent label.setting{display:flex;flex-direction:row-reverse;justify-content:space-between;gap:16px}
+#manageDialog .setting input[type=checkbox]{appearance:none;flex:none;width:38px;height:22px;border:0;border-radius:20px;background:var(--line);position:relative;margin:0;cursor:pointer;padding:0}
+#manageDialog .setting input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+#manageDialog .setting input[type=checkbox]:checked{background:var(--rs-action)}
+#manageDialog .setting input[type=checkbox]:checked::after{transform:translateX(16px)}
+#manageDialog .setting input[type=checkbox]:disabled{opacity:.5;cursor:not-allowed}
+#manageDialog select{background:var(--panel);border-radius:9px}
+.appearancePreview{margin-top:24px;padding:18px;background:var(--canvas)}
+.connectionHeading{margin-bottom:8px}
+.connectionCards{display:block}
+.connectionCard{grid-template-columns:24px minmax(0,1fr) auto;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:17px 0;gap:4px 10px}
+.connectionIcon{grid-row:1/3;color:var(--muted)}
+.connectionIcon .uiIcon{width:21px;height:21px}
+.connectionCard strong{font-size:14px}
+.connectionCard p{grid-column:2/-1;overflow-wrap:anywhere}
+.connectionBadge[data-state=reachable]{color:var(--primary)}
+:root[data-theme=dark] .connectionBadge[data-state=reachable]{color:#62c5d5}
+#manageDialog details{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--panel)}
+#manageDialog details textarea{width:100%;margin-top:10px}
+#calendarDialog{background:var(--rs-chrome)}
+#calendarDialog button,#calendarDialog select{border-radius:9px}
+@media(max-width:900px){.room .avatar{width:34px;height:34px;flex-basis:34px}.themeChooser{gap:6px}#manageDialog .settingsContent{padding:16px}#manageDialog .settingsNav{padding:10px 8px}}
+@media(max-height:520px){#manageDialog>.dialogTitle{min-height:44px;padding-block:4px}.themeSample{height:44px}#manageDialog .settingsContent{padding-block:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#manageDialog::backdrop{background:transparent}

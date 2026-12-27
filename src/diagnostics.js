@@ -3,7 +3,7 @@
  const dialog=$("manageDialog"), panel=document.querySelector('[data-settings-panel="diagnostics"]');
  // On macOS the native traffic lights overlay this matching drag region.
  if(/Mac/.test(navigator.platform))$("macTitlebar").hidden=false;
- for(const select of dialog.querySelectorAll("select")){
+ for(const select of dialog.querySelectorAll("select:not([hidden])")){
   const field=make("span",null,"selectField");select.before(field);field.append(select);
  }
  const active=()=>dialog.open&&!panel.hidden&&!document.hidden;

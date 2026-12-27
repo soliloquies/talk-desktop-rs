@@ -1,3 +1,10 @@
+## v2.0.0-alpha.3 — Slate Aqua UI
+
+- Refresh both themes, the independent double-bubble app mark, action icons, account rail, message bubbles, composer, details, calendar controls and native menus.
+- Expand Settings into a full-workspace dialog with theme preview cards, native select controls, rounded switches and compact status rows. Preserve existing handlers, focus lifecycle and connectivity semantics.
+- Dedicated transparent monochrome PNG menu-bar icons for macOS normal/unread states, embedded Retina resource with existing template coloring; keep Dock badge and Windows taskbar overlay.
+- Release only after existing Windows/macOS and UI CI gates succeed. Real-device and real-server validation remains separate.
+
 ## v2.0.0-alpha.2 — Unified chrome and connectivity diagnostics
 
 - Unify account rail, sidebar, header, details and composer surfaces in light and dark themes. On macOS use a matching overlay title strip with native traffic lights; Windows retains native chrome and syncs its theme preference.

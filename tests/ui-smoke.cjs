@@ -44,15 +44,15 @@ const {version}=require('../package.json');
  await page.locator('#manage').click();
  await assertCentered('#closeManage');
  const assertChrome=async()=>{const colors=await page.evaluate(()=>['.rail','.sidebar','.threadHead','#composer','.infoPanel','.sidebar footer'].map(s=>getComputedStyle(document.querySelector(s)).backgroundColor));assert.equal(new Set(colors).size,1);};
- await page.locator('#theme').selectOption('dark');await assertChrome();await assertCentered('#closeManage');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+ await page.locator('[data-theme-choice=dark]').click();await assertChrome();await assertCentered('#closeManage');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
  await page.locator('#density').selectOption('compact');assert.equal(await page.locator('html').getAttribute('data-density'),'compact');
  await page.locator('#bubbleMode').uncheck();assert.equal(await page.locator('html').getAttribute('data-bubbles'),'false');
  await page.locator('#density').selectOption('comfortable');await page.locator('#bubbleMode').check();
  await page.locator('#chatTextSize').selectOption('16');assert.equal(await page.locator('html').getAttribute('data-chat-size'),'16');await page.locator('#chatTextSize').selectOption('14');
  await page.locator('#chatWallpaper').selectOption('gradient');assert.equal(await page.locator('html').getAttribute('data-wallpaper'),'gradient');await page.locator('#chatWallpaper').selectOption('plain');
- await page.locator('#theme').selectOption('light');await assertChrome();
- assert.equal(await page.locator('#theme').evaluate(e=>getComputedStyle(e).appearance),'none');
- assert.ok(await page.locator('#theme').evaluate(e=>e.getBoundingClientRect().height>=40));
+ await page.locator('[data-theme-choice=light]').click();await assertChrome();assert.equal(await page.locator('[data-theme-choice=light]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('[data-theme-choice=dark]').getAttribute('aria-pressed'),'false');
+ assert.equal(await page.locator('#density').evaluate(e=>getComputedStyle(e).appearance),'none');
+ assert.ok(await page.locator('#density').evaluate(e=>e.getBoundingClientRect().height>=40));
  await page.locator('[data-settings-page=accounts]').click();assert.equal(await page.locator('#accountList .accountRow').count(),2);
  await page.locator('#closeManage').click();
  await page.locator('#messages .homePanel').waitFor();await page.locator('#rooms').getByRole('button',{name:/Test conversation 0/}).first().click();
@@ -364,4 +364,5 @@ const {version}=require('../package.json');
  assert.equal(await page.evaluate(()=>window.__calls.some(c=>['check_update','install_update','open_releases'].includes(c.cmd))),false);
  assert.deepEqual(errors,[]); await browser.close();console.log('UI smoke passed');
 })().catch(e=>{console.error(e);process.exit(1)});
+
 
