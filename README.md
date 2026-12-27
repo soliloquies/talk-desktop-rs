@@ -2,7 +2,7 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v1.9.2 — maintenance release** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [latest development handoff](docs/HANDOFF-v1.9.2.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v2.0.0-alpha.1 — Modern Desktop UI preview** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [development handoff](docs/HANDOFF-v2.0.0-alpha.1.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Native account-scoped Nextcloud CalDAV calendar: month and daily agenda, details, new timed/all-day events and server VALARM reminders; safe conditional editing/deletion of supported RS-created events. Other/recurring/invitation events are read-only in this release.
@@ -47,3 +47,4 @@ Download the matching x64 setup EXE and verify its SHA-256. Double-click to inst
 For current scope and acceptance milestones, see [Product direction](docs/PRODUCT-DIRECTION.md). Historical notes remain in [CHANGELOG.md](CHANGELOG.md); each release shows only its own version.
 
 Windows user acceptance: [v1.4.0 test checklist](docs/TEST-V1.4.0.md).
+

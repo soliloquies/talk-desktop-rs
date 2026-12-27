@@ -3,10 +3,10 @@ import re
 import sys
 from pathlib import Path
 
-HEADER = re.compile(r"^##[ \t]+v(\d+\.\d+\.\d+)(?=[ \t]|$)", re.M)
+HEADER = re.compile(r"^##[ \t]+v(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?)(?=[ \t]|$)", re.M)
 
 def extract(changelog: str, version: str) -> str:
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?", version):
         raise ValueError("Invalid release version")
     headings = list(HEADER.finditer(changelog))
     matches = [i for i, h in enumerate(headings) if h.group(1) == version]
@@ -24,3 +24,4 @@ if __name__ == "__main__":
         raise SystemExit("Usage: release_notes.py VERSION CHANGELOG OUTPUT")
     version, source, output = sys.argv[1:]
     Path(output).write_text(extract(Path(source).read_text(encoding="utf-8"), version), encoding="utf-8")
+

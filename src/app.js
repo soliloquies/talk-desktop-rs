@@ -21,7 +21,7 @@ const enabled=feature=>!caps.has(selected)||caps.get(selected).includes(feature)
 function storeSetting(k,v){try{localStorage.setItem("talkrs."+k,v)}catch{}}
 function setting(k,defaultValue){try{return localStorage.getItem("talkrs."+k)??defaultValue}catch{return defaultValue}}
 const darkQuery=matchMedia("(prefers-color-scheme: dark)");
-function applyTheme(){const t=setting("theme","system");document.documentElement.dataset.theme=t==="system"?(darkQuery.matches?"dark":"light"):t}
+function applyTheme(){const t=setting("theme","system");document.documentElement.dataset.theme=t==="system"?(darkQuery.matches?"dark":"light"):t;document.documentElement.dataset.density=setting("density","comfortable")==="compact"?"compact":"comfortable";document.documentElement.dataset.bubbles=setting("bubbles","true")==="false"?"false":"true";const size=setting("chatTextSize","14");document.documentElement.dataset.chatSize=["13","14","16","18"].includes(size)?size:"14";document.documentElement.dataset.wallpaper=setting("chatWallpaper","plain")==="gradient"?"gradient":"plain"}
 darkQuery.addEventListener?.("change",applyTheme);applyTheme();
 const avatarCache=new M.MediaCache(),imageFailures=new Map(),pendingImages=new Map(),imageQueue=[];let activeImages=0,roomObserver=null,messageObserver=null;
 function imageRequest(key,args){
@@ -60,15 +60,23 @@ function profileAvatar(element,a){
 }
 function hostLabel(a){try{return new URL(a.server).host;}catch{return a.server;}}
 function renderRail(){
+ window.RSWorkspace?.hideAccountHint();
+ const rail=$("accountRail"),scroll=rail.scrollTop; const focused=rail.contains(document.activeElement)?document.activeElement.dataset.accountId:null;
  $("accountRail").replaceChildren(...accounts.map(a=>{
    const b=button(null,()=>selectAccount(a.id),"avatarAccount"+(a.id===selected?" active":""));
    const av=make("span",null,"profileAvatar");profileAvatar(av,a);b.append(av);
-   const label=make("span",hostLabel(a),"accountShort");label.title=a.username+" · "+a.server;b.append(label);
+   b.dataset.accountId=a.id;
    b.setAttribute("aria-pressed",String(a.id===selected));
    const count=(roomsByAccount.get(a.id)||[]).reduce((v,r)=>v+Number(r.unreadMessages||0),0);
    if(count)b.append(make("span",count>99?"99+":count,"badge"));
-   b.title=a.username+" · "+a.server+(errors.has(a.id)?" · disconnected":"");b.setAttribute("aria-label",b.title);return b;
+   const status=errors.has(a.id)?"Connection unavailable":roomsByAccount.has(a.id)?"Synced":"Waiting for sync";
+   b.setAttribute("aria-label",a.username+" · "+hostLabel(a)+" · "+status);
+   b.setAttribute("aria-describedby","accountHint");
+   window.RSWorkspace?.bindAccountHint(b,a,status);
+   b.addEventListener("contextmenu",e=>{e.preventDefault();window.RSWorkspace?.hideAccountHint();$("manage").click();window.RSWorkspace?.settingsPage("accounts");});
+   return b;
  }));
+ rail.scrollTop=scroll;if(focused)Array.from(rail.children).find(b=>b.dataset.accountId===focused)?.focus({preventScroll:true});
 }
 const dateOf=x=>new Date(Number(x||0)*1000);
 function shortTime(x){if(!x)return "";const d=dateOf(x);return d.toDateString()===new Date().toDateString()?d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):d.toLocaleDateString([],{month:"short",day:"numeric"});}
@@ -560,7 +568,7 @@ function openWorkspace(t){if(!selected)return;const a=currentAccount();if(!a)ret
 }
 $("fullTalk").onclick=()=>openWorkspace(null);
 $("search").oninput=renderRooms;$("refresh").onclick=()=>{refreshRooms();refreshMessages({force:true});};
-document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(x=>{x.classList.toggle("active",x===b);x.setAttribute("aria-pressed",String(x===b));});$("activeFilter").hidden=filter==="all";$("activeFilter").textContent=b.textContent+" · Clear filter";$("filterToggle").classList.toggle("active",filter!=="all");renderRooms()});
+document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(x=>{x.classList.toggle("active",x.dataset.filter===filter);x.setAttribute("aria-pressed",String(x.dataset.filter===filter));});$("activeFilter").hidden=filter==="all";$("activeFilter").textContent=b.textContent+" · Clear filter";$("filterToggle").classList.toggle("active",filter!=="all");window.RSWorkspace?.updateNav(filter);renderRooms()});
 function showAdd(){$("server").value="";$("loginStatus").textContent="";$("accountDialog").showModal();}
 function setLogin(s){$("loginStatus").textContent=s;}
 async function finishLogin(a){loginId=null;$("password").value="";$("accountDialog").close();await reloadAccounts(a.id);}
@@ -583,8 +591,10 @@ $("closeDialog").onclick=()=>$("accountDialog").close();$("add").onclick=showAdd
 $("performanceRefresh").onclick=()=>{$("performanceReport").value=JSON.stringify({units:"ms",timings:timings.summary(),media:{entries:avatarCache.size,estimatedBytes:avatarCache.bytes,queued:imageQueue.length,inFlight:activeImages}},null,2);};
 $("closeManage").onclick=()=>$("manageDialog").close();$("manageAdd").onclick=()=>{$("manageDialog").close();showAdd()};
 
+$("density").value=document.documentElement.dataset.density;$("density").onchange=()=>{storeSetting("density",$("density").value);applyTheme();};$("bubbleMode").checked=document.documentElement.dataset.bubbles!=="false";$("bubbleMode").onchange=()=>{storeSetting("bubbles",String($("bubbleMode").checked));applyTheme();};
+$("chatTextSize").value=document.documentElement.dataset.chatSize;$("chatTextSize").onchange=()=>{storeSetting("chatTextSize",$("chatTextSize").value);applyTheme();};$("chatWallpaper").value=document.documentElement.dataset.wallpaper;$("chatWallpaper").onchange=()=>{storeSetting("chatWallpaper",$("chatWallpaper").value);applyTheme();};
 $("theme").value=setting("theme","system");$("theme").onchange=()=>{storeSetting("theme",$("theme").value);applyTheme();};
-$("manage").onclick=()=>{$("accountList").replaceChildren(...accounts.map(a=>{const row=make("div",null,"accountRow"),desc=make("div");desc.append(make("strong",a.username),make("p",a.server));row.append(desc,button("Clear cache",async()=>{if(!confirm("Delete saved conversations and messages for "+a.username+"?"))return;try{await invoke("clear_cache",{id:a.id});clearMedia(a.id);notice("Local snapshot cleared.");}catch(e){notice(fail(e));}}),button("Remove",async()=>{if(!confirm("Remove "+a.username+" from this device?"))return;try{await invoke("remove_account",{id:a.id});roomsByAccount.delete(a.id);for(const k of attachmentDrafts.keys())if(k.startsWith(a.id+"|"))attachmentDrafts.delete(k);for(const k of pendingSends.keys())if(k.startsWith(a.id+"|"))pendingSends.delete(k);caps.delete(a.id);for(const k of drafts.keys())if(k.startsWith(a.id+"|"))drafts.delete(k);clearMedia(a.id);await reloadAccounts();$("manageDialog").close();}catch(e){notice(fail(e))}}));return row;}));$("manageDialog").showModal();void refreshIntegration();};
+$("manage").onclick=()=>{$("accountList").replaceChildren(...accounts.map(a=>{const row=make("div",null,"accountRow"),desc=make("div");desc.append(make("strong",a.username),make("p",a.server));row.append(desc,button("Clear cache",async()=>{if(!confirm("Delete saved conversations and messages for "+a.username+"?"))return;try{await invoke("clear_cache",{id:a.id});clearMedia(a.id);notice("Local snapshot cleared.");}catch(e){notice(fail(e));}}),button("Remove",async()=>{if(!confirm("Remove "+a.username+" from this device?"))return;try{await invoke("remove_account",{id:a.id});roomsByAccount.delete(a.id);for(const k of attachmentDrafts.keys())if(k.startsWith(a.id+"|"))attachmentDrafts.delete(k);for(const k of pendingSends.keys())if(k.startsWith(a.id+"|"))pendingSends.delete(k);caps.delete(a.id);for(const k of drafts.keys())if(k.startsWith(a.id+"|"))drafts.delete(k);clearMedia(a.id);await reloadAccounts();$("manageDialog").close();}catch(e){notice(fail(e))}}));return row;}));window.RSWorkspace?.settingsPage("appearance");$("manageDialog").showModal();void refreshIntegration();};
 async function refreshIntegration(){
  try{const d=await invoke("desktop_integration");$("launchAtLogin").disabled=typeof d?.autostart!=="boolean";$("launchAtLogin").checked=d?.autostart===true;$("desktopIntegrationStatus").textContent=d?.shortcut?"Global shortcut: Ctrl/⌘ + Shift + J opens Talk.":"Global shortcut unavailable (possibly already in use).";}
  catch(e){$("desktopIntegrationStatus").textContent=fail(e);}
@@ -639,3 +649,4 @@ setInterval(()=>{if(!document.hidden){void refreshDesktop();void consumeNavigati
 window.__TAURI__.event?.listen?.("rooms-changed",()=>{if(!document.hidden)void refreshRooms(false);}).catch(()=>{});
 setInterval(()=>{if(!document.hidden)void refreshRooms(false);},15000);setInterval(()=>refreshMessages(),3000);reloadAccounts(null,true).then(()=>{accountsReady=true;void consumeNavigation();}).catch(e=>notice(fail(e)));
 window.__TAURI__.event?.listen?.("desktop-navigation",()=>void consumeNavigation()).catch(()=>{});
+
