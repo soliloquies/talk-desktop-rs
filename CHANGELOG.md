@@ -1,3 +1,10 @@
+## v2.0.0-alpha.2 — Unified chrome and connectivity diagnostics
+
+- Unify account rail, sidebar, header, details and composer surfaces in light and dark themes. On macOS use a matching overlay title strip with native traffic lights; Windows retains native chrome and syncs its theme preference.
+- Polish settings select fields with larger hit targets, consistent borders, chevrons and accent colors while retaining native option selection and keyboard support.
+- Diagnostics shows the selected account’s authenticated Nextcloud API latency, current Talk HPB session state and advertised notify_push WebSocket handshake reachability. Refresh every 15 seconds while visible or manually; never register a push device or send credentials to the push endpoint.
+- Retain all polling, native notification, chat and installation behavior. Push reachability is not an authenticated subscription or delivery test. Real-server and device verification remains pending.
+
 ## v2.0.0-alpha.1 — Modern Desktop UI V2
 
 - Replace the account rail branding and host labels with authenticated circular avatars, selected ring, unread counters and keyboard-accessible delayed account details. Keep account switching, add-account and settings actions.

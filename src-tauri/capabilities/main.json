@@ -3,5 +3,5 @@
   "identifier": "main",
   "description": "Only the bundled local client has core IPC access; remote Talk windows are excluded.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-toggle-maximize"]
 }
