@@ -1,3 +1,10 @@
+## v2.0.0-alpha.6 — Wallpaper workspace
+
+- Separate left navigation chrome from a continuous right chat surface; header and composer tint follow the selected wallpaper in both themes.
+- Add three bundled, original line-art wallpaper presets: Meadow, Ocean and Orbit, with dark counterparts. Retain Plain and Subtle gradient and existing saved preferences.
+- Use white incoming/outgoing bubbles in light mode, dark slate/blue bubbles in dark mode; preserve bubble visibility setting, reply accents, image geometry and scroll anchoring.
+- Wallpaper selection uses the existing appearance setting and live preview, with no network dependency.
+
 ## v2.0.0-alpha.5 — Light theme and macOS menu bar refinement
 
 - Blend reply quotations into incoming/outgoing bubbles rather than a bright white card; soften the light chat canvas while retaining the midnight dark palette.

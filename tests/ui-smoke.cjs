@@ -48,16 +48,20 @@ const {version}=require('../package.json');
  await page.locator('#workspaceHome').click();assert.equal(await page.locator('#sidebarTitle').innerText(),'Chats');
  await page.locator('#manage').click();
  await assertCentered('#closeManage');
- const assertChrome=async()=>{const colors=await page.evaluate(()=>['.rail','.sidebar','.threadHead','#composer','.infoPanel','.sidebar footer'].map(s=>getComputedStyle(document.querySelector(s)).backgroundColor));assert.equal(new Set(colors).size,1);};
+ const assertChrome=async()=>{const colors=await page.evaluate(()=>['.rail','.sidebar','.sidebar footer','.threadHead','#composer','#messages'].map(s=>getComputedStyle(document.querySelector(s)).backgroundColor));assert.equal(new Set(colors.slice(0,3)).size,1);assert.equal(colors[3],colors[4]);assert.notEqual(colors[0],colors[3]);assert.equal(colors[5],'rgba(0, 0, 0, 0)');};
+ const assertWallpaper=async(preset,theme)=>{const result=await page.evaluate(()=>{const main=getComputedStyle(document.querySelector('main')),preview=getComputedStyle(document.querySelector('.appearancePreview'));return {main:main.backgroundImage,preview:preview.backgroundImage,selected:document.documentElement.dataset.wallpaper,stored:localStorage.getItem('talkrs.chatWallpaper')};});assert.equal(result.selected,preset);assert.equal(result.stored,preset);assert.equal(result.main,result.preview);assert.match(result.main,new RegExp(preset+'-'+theme+'\\.png'));};
  await page.locator('[data-theme-choice=dark]').click();await assertChrome();await assertCentered('#closeManage');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
  await page.locator('#density').selectOption('compact');assert.equal(await page.locator('html').getAttribute('data-density'),'compact');
  await page.locator('#bubbleMode').uncheck();assert.equal(await page.locator('html').getAttribute('data-bubbles'),'false');
  await page.locator('#density').selectOption('comfortable');await page.locator('#bubbleMode').check();
  await page.locator('#chatTextSize').selectOption('16');assert.equal(await page.locator('html').getAttribute('data-chat-size'),'16');await page.locator('#chatTextSize').selectOption('14');
- await page.locator('#chatWallpaper').selectOption('gradient');assert.equal(await page.locator('html').getAttribute('data-wallpaper'),'gradient');await page.locator('#chatWallpaper').selectOption('plain');
+ await page.locator('#chatWallpaper').selectOption('gradient');assert.equal(await page.locator('html').getAttribute('data-wallpaper'),'gradient');
+ await page.locator('#chatWallpaper').selectOption('plain');assert.equal(await page.locator('main').evaluate(e=>getComputedStyle(e).backgroundImage),'none, none');
+ for(const preset of ['meadow','ocean','night']){await page.locator('#chatWallpaper').selectOption(preset);await assertWallpaper(preset,'dark');}
+ await page.locator('#chatWallpaper').selectOption('meadow');
  await page.locator('[data-theme-choice=light]').click();await assertChrome();assert.equal(await page.locator('[data-theme-choice=light]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('[data-theme-choice=dark]').getAttribute('aria-pressed'),'false');
  assert.equal(await page.locator('.sidebar').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');
- assert.equal(await page.locator('#messages').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(233, 241, 233)');
+ for(const preset of ['ocean','night','meadow']){await page.locator('#chatWallpaper').selectOption(preset);await assertWallpaper(preset,'light');}
  await page.screenshot({path:'ui-preview/settings-light.png'});
  assert.equal(await page.locator('#density').evaluate(e=>getComputedStyle(e).appearance),'none');
  assert.ok(await page.locator('#density').evaluate(e=>e.getBoundingClientRect().height>=40));
@@ -78,7 +82,7 @@ const {version}=require('../package.json');
  assert.equal(afterPreview.width,140);
  assert.equal(await page.locator('#messages .imageThumb').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
  const quote=page.locator('[data-mid="48"] .quote');
- assert.equal(await quote.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(211, 233, 200)');
+ assert.equal(await quote.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(240, 237, 248)');
  assert.equal(await quote.getAttribute('aria-label'),'Show original message');
  await page.locator('#jumpBottom').click();
  await page.evaluate(()=>openHistoryMessage(25));await page.locator('[data-mid="25"].highlightMessage').waitFor();
@@ -136,8 +140,11 @@ const {version}=require('../package.json');
  await page.locator('#roomMenuToggle').click();await page.keyboard.press('Escape');assert.equal(await page.locator('#roomMenu').isVisible(),false);
  await page.locator('#composeMenuToggle').click();await page.keyboard.press('Escape');assert.equal(await page.locator('#composeMenu').isVisible(),false);
  await page.locator('#messages .imageThumb img:not([hidden])').waitFor();
+ const bubbleColors=()=>page.evaluate(()=>['#messages .message:not(.mine):not(.system) .bubble','#messages .mine .bubble'].map(s=>getComputedStyle(document.querySelector(s)).backgroundColor));
+ assert.deepEqual(await bubbleColors(),['rgb(255, 255, 255)','rgb(255, 255, 255)']);
  await page.screenshot({path:'ui-preview/workspace-light.png'});
- await page.evaluate(()=>document.documentElement.dataset.theme='dark');await page.screenshot({path:'ui-preview/workspace-dark.png'});await page.evaluate(()=>document.documentElement.dataset.theme='light');
+ for(const preset of ['ocean','night']){await page.evaluate(p=>{storeSetting('chatWallpaper',p);applyTheme();},preset);await assertWallpaper(preset,'light');await page.screenshot({path:'ui-preview/wallpaper-'+preset+'-light.png'});}
+ await page.evaluate(()=>{storeSetting('chatWallpaper','meadow');applyTheme();document.documentElement.dataset.theme='dark';});await assertWallpaper('meadow','dark');assert.deepEqual(await bubbleColors(),['rgb(40, 56, 70)','rgb(39, 75, 108)']);await page.screenshot({path:'ui-preview/workspace-dark.png'});await page.evaluate(()=>document.documentElement.dataset.theme='light');
 
  const atBottom=()=>page.evaluate(()=>{const p=document.querySelector('#messages');return p.scrollHeight-p.scrollTop-p.clientHeight<=2;});
  await page.waitForFunction(()=>{const p=document.querySelector('#messages');return p.scrollHeight-p.scrollTop-p.clientHeight<=2;});
