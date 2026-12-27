@@ -14,6 +14,7 @@ mod signaling;
 mod message_tools;
 mod calendar;
 mod room_sync;
+mod diagnostics;
 use uuid::Uuid;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tauri_plugin_notification::NotificationExt;
@@ -240,6 +241,15 @@ fn credentials(core:&Core,id:&str)->Res<(Account,vault::Secret)>{
     account(core,id)?;Ok((a,pwd))
 }
 fn room_v4(token:&str)->Res<String>{room_path(token)?;Ok(format!("ocs/v2.php/apps/spreed/api/v4/room/{token}"))}
+#[tauri::command]
+fn set_ui_theme(window:tauri::WebviewWindow, theme:String)->Res<()> {
+    main_only(&window)?;
+    let theme=match theme.as_str() {
+        "light"=>Some(tauri::Theme::Light), "dark"=>Some(tauri::Theme::Dark),
+        "system"=>None, _=>return Err("Invalid theme".into())
+    };
+    window.set_theme(theme).map_err(|_|"Native theme unavailable".into())
+}
 #[tauri::command]
 async fn server_capabilities(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<Value>{
     main_only(&window)?;
@@ -595,7 +605,7 @@ fn main(){
       desktop::init(app.handle(),&directory);
       startup::record("setup-complete");
       Ok(())
-    }).invoke_handler(tauri::generate_handler![calendar::calendar_list,calendar::calendar_events,calendar::calendar_save,message_tools::message_reminder,message_tools::reaction_details,features::thread_messages,features::thread_list,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::map_preview,features::shared_items,features::shared_page,features::history_search,features::indexed_history_search,features::message_context,features::messages_since,features::member_action,startup::ui_ready,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,video_file,upload_file,desktop::desktop_integration,desktop::set_autostart,desktop::take_navigation,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call])
+    }).invoke_handler(tauri::generate_handler![calendar::calendar_list,calendar::calendar_events,calendar::calendar_save,message_tools::message_reminder,message_tools::reaction_details,features::thread_messages,features::thread_list,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::map_preview,features::shared_items,features::shared_page,features::history_search,features::indexed_history_search,features::message_context,features::messages_since,features::member_action,startup::ui_ready,diagnostics::connectivity_probe,set_ui_theme,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,video_file,upload_file,desktop::desktop_integration,desktop::set_autostart,desktop::take_navigation,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call])
        .build(tauri::generate_context!());
     if let Ok(app)=result{app.run(|_handle,_event|{
         #[cfg(target_os="macos")]
