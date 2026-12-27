@@ -1,15 +1,15 @@
 /* Slate Breeze — bright messengers, original Talk RS workspace and assets. */
 :root {
  --rs-chrome:#ffffff;--bg:#f4f6f8;--panel:#fff;--ink:#213143;--muted:#657484;--line:#e6ebf0;
- --primary:#2176ba;--primary-dark:#165d97;--selected:#e3f0fc;--mine:#e4f4db;--theirs:#fff;
+ --primary:#2176ba;--primary-dark:#165d97;--selected:#e3f0fc;--mine:#e3f3da;--theirs:#fff;
  --rail:var(--rs-chrome);--rs-rail:var(--rs-chrome);--railtext:var(--ink);--workspace-nav:var(--rs-chrome);
  --workspace-hover:#f1f6fa;--workspace-selected:var(--selected);--workspace-accent:var(--primary);
  --workspace-border:var(--line);--workspace-own:var(--mine);--rs-incoming:var(--theirs);--rs-action:#1976bc;
- --rs-tooltip:var(--panel);--canvas:#e2eee6;--canvas-a:#c9decc;--canvas-b:#edf1df;--avatar-bg:#dcebf9;--avatar-ink:#276ca5;
+ --rs-tooltip:var(--panel);--canvas:#e9f1e9;--canvas-a:#d5e5d4;--canvas-b:#f0f3e5;--avatar-bg:#dcebf9;--avatar-ink:#276ca5;
  --menu-shadow:0 9px 30px #1d38551c;--rs-window-radius:14px;
  --field:#f3f5f7;--settings-surface:#f3f5f9;--composer-line:#dae3ea;--bubble-line:#7c9a8120;
- --date-bg:#d1dfd4;--date-ink:#3c5647;--icon-ink:#60758a;--active-ink:#1c65a2;
- --read-ink:#3b8154;--theme-light:#e2eee6;--theme-dark:#182430;
+ --date-bg:#d9e6d9;--date-ink:#435c4c;--icon-ink:#60758a;--active-ink:#1c65a2;
+ --read-ink:#3b8154;--theme-light:#e9f1e9;--theme-dark:#182430;
 }
 :root[data-theme=dark] {
  --rs-chrome:#1c2531;--bg:#25313e;--panel:#25313e;--ink:#e9eef4;--muted:#a7b5c5;--line:#344252;
@@ -264,3 +264,29 @@ button{transition:background-color .14s ease,border-color .14s ease,color .14s e
 }
 @media(max-width:760px){.workspaceTabs .navItem .navLabel{font-size:8px}.threadHead .avatar.large{display:none}}
 @media(max-height:520px){.sidebar header.sideHead{padding-top:5px}.sideTitle{margin-bottom:5px}.quickFilters{padding-block:4px}.workspaceTabs{padding-block:3px}.workspaceTabs .navItem{min-height:40px}.sidebar footer{height:27px}#manageDialog .settingsContent{padding-block:12px}}
+
+
+/* Alpha.5: inset reply surface belongs to its containing message bubble. */
+#messages .bubble .quote {
+ background:#edf4fb;border:0;border-inline-start:2px solid #4184bf;
+ border-radius:5px;padding:5px 8px;margin:0 0 6px;color:#4a6278;
+ font-size:12px;line-height:1.35;white-space:normal;max-height:66px;
+}
+#messages .bubble .quote strong{display:block;color:#276da5;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#messages .bubble .quote div{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#messages .mine .bubble .quote{background:#d3e9c8;border-inline-start-color:#5b9468;color:#45634a}
+#messages .mine .bubble .quote strong{color:#376d48}
+#messages .bubble .quoteJump:hover{filter:brightness(.97)}
+:root[data-theme=dark] #messages .bubble .quote{background:#21303f;border-inline-start-color:#77a9d2;color:#bfcedb}
+:root[data-theme=dark] #messages .mine .bubble .quote{background:#203f5b;border-inline-start-color:#8fc5ee;color:#c5dcef}
+:root[data-theme=dark] #messages .bubble .quote strong{color:#a8d4f7}
+
+/* Portrait thumbnails no longer use a fixed-width painted rectangle.
+   Only width changes after decode: message height and scroll anchor stay stable. */
+#messages .imageAttachment{width:var(--image-preview-width,320px);min-width:0;max-width:100%}
+#messages .imageAttachment .imageThumb{width:100%;height:210px;background:transparent;border:0;border-radius:8px}
+#messages .imageAttachment .imageThumb img{object-fit:contain;border-radius:8px}
+#messages .imageAttachment:not([data-preview-ready]) .imageThumb{background:color-mix(in srgb,currentColor 6%,transparent)}
+#messages .imageAttachment .attachmentTools{min-height:27px;flex-wrap:nowrap;padding-inline:0}
+#messages .imageAttachment .fileOpen{min-width:0;white-space:nowrap}
+#messages .imageAttachment .fileOpen span{min-width:0}

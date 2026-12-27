@@ -214,7 +214,14 @@ fn update_badges(app:&tauri::AppHandle,force:bool){
  let calls=desktop.calls.lock().map(|c|c.alerts.len()).unwrap_or(0);
  if let Some(tray)=app.tray_by_id("talk-tray"){
   let _=tray.set_tooltip(Some(format!("Talk Desktop RS · {count} unread · {calls} call alerts")));
-  if changed{let _=tray.set_icon(Some(tray_icon(count>0)));}
+  if changed{
+   // Replacing a template with set_icon() renders its raw black pixels.
+   // Update both the image and template status atomically on macOS.
+   #[cfg(target_os="macos")]
+   {let _=tray.set_icon_with_as_template(Some(tray_icon(count>0)),true);}
+   #[cfg(not(target_os="macos"))]
+   {let _=tray.set_icon(Some(tray_icon(count>0)));}
+  }
  }
  if let Some(w)=app.get_webview_window("main"){
   if changed{

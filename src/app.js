@@ -173,7 +173,16 @@ function renderAttachment(file,a){
   const thumb=button(null,()=>showViewer(a,file),"imageThumb","View "+file.name);thumb.setAttribute("aria-label","View "+file.name);
   const img=make("img");img.alt="Thumbnail of "+file.name;img.hidden=true;const placeholder=make("span","View image","thumbPlaceholder");
   thumb.append(img,placeholder);card.append(thumb);
-  const load=()=>previewImage(a,file).then(data=>{if(data&&img.isConnected){img.src=data;img.hidden=false;placeholder.hidden=true;}});
+  // Keep the reserved 210px timeline height stable, but fit the card width to
+  // decoded portrait/square media instead of surrounding it with panel-colored bars.
+  img.addEventListener("load",()=>{
+   if(!img.isConnected||!img.naturalWidth||!img.naturalHeight)return;
+   const width=Math.max(96,Math.min(320,Math.round(210*img.naturalWidth/img.naturalHeight)));
+   card.style.setProperty("--image-preview-width",width+"px");
+   card.dataset.previewReady="true";
+   img.hidden=false;placeholder.hidden=true;
+  });
+  const load=()=>previewImage(a,file).then(data=>{if(data&&img.isConnected)img.src=data;});
   if(messageObserver){previewCallbacks.set(card,load);messageObserver.observe(card);}else load();
  }
  if(isVideo(file)){

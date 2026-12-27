@@ -1,3 +1,10 @@
+## v2.0.0-alpha.5 — Light theme and macOS menu bar refinement
+
+- Blend reply quotations into incoming/outgoing bubbles rather than a bright white card; soften the light chat canvas while retaining the midnight dark palette.
+- Fit portrait and square thumbnail width after decode, remove solid letterbox paint, retain 210px reserved timeline height and original-view/download controls.
+- Simplify macOS idle/unread transparent PNG template silhouettes and update image plus template status atomically so system appearance controls the tint. Windows tray and Dock badges are unchanged.
+- Browser regression covers delayed portrait rendering, unchanged vertical scroll geometry and the reply surface.
+
 ## v2.0.0-alpha.4 — Slate Breeze UI
 
 - Replace muted teal-on-gray chrome with crisp white and blue in the light theme, a sage chat canvas, restrained green outgoing bubbles, and blue-oriented midnight dark mode. Preserve explicit plain/gradient wallpaper and bubble/density preferences.
