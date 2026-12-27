@@ -286,17 +286,24 @@ const {version}=require('../package.json');
  await page.getByRole('button',{name:'Close calendar'}).click();
  assert.equal(await page.locator('#calendarDialog').isVisible(),false);
  await page.locator('#workspaceSettings').click();
+ // Settings V2 exposes each group through its navigation, not hidden controls.
+ const settingsPage=async key=>{const tab=page.locator(`[data-settings-page="${key}"]`);await tab.click();assert.equal(await tab.getAttribute('aria-pressed'),'true');await page.locator(`[data-settings-panel="${key}"]`).waitFor({state:'visible'});};
+ await settingsPage('about');
  await page.waitForFunction(expected=>document.getElementById('settingsVersion').textContent===expected,version);
+ await settingsPage('desktop');
  await page.locator('#launchAtLogin').check();await page.waitForFunction(()=>window.__calls.some(x=>x.cmd==='set_autostart'&&x.args.enabled));await page.locator('#launchAtLogin').uncheck();await page.waitForFunction(()=>window.__calls.some(x=>x.cmd==='set_autostart'&&!x.args.enabled));
+ await settingsPage('diagnostics');
  await page.getByText('Local performance diagnostics',{exact:true}).click();
  await page.getByRole('button',{name:'Refresh diagnostics'}).click();
  const report=JSON.parse(await page.getByLabel('Performance diagnostics').inputValue());
  assert.ok(report.timings.get_messages.samples>0);
  assert.ok(report.media.estimatedBytes<=24*1024*1024);
  assert.ok(!JSON.stringify(report).includes('example.invalid'));
+ await settingsPage('notifications');
  await page.locator('#testNotification').click();await page.waitForFunction(()=>window.__calls.some(x=>x.cmd==='test_notification'));
  assert.equal(await page.locator('#checkUpdate, #settingsInstallUpdate, #openReleases, #updateBanner').count(),0);
  assert.equal(await page.evaluate(()=>window.__calls.some(c=>['check_update','install_update','open_releases'].includes(c.cmd))),false);
+ await settingsPage('desktop');
  await page.locator('#quitTalk').click();
  await page.waitForFunction(()=>window.__calls.some(x=>x.cmd==='quit_talk'));
  // New WebView document: no warm search state or thumbnail LRU. Keep mock IPC fixture.

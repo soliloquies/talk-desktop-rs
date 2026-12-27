@@ -24,3 +24,5 @@ Branch/PR preview only. Do not merge/release until CI is green and owner authori
 - Failing PR run #42, head `c525bdca49bdb6907d70e51ea567d295fc3c248a`: npm check and release notes passed; UI smoke timed out at `tests/ui-smoke.cjs:288`, expecting `1.9.3` despite mock IPC reporting `2.0.0-alpha.1`. Native build/publish jobs were skipped.
 - Use `package.json` version as the shared mock IPC and Settings UI assertion input. Keep the exact assertion, all other smoke checks, and native build gates intact; no version bump or functional change.
 - Post-fix local `npm run check`: 17/17 passed. Full UI smoke attempted but Chromium launcher has no installed browser binary; full PR CI and both native builds remain pending. Real-device and real-server acceptance still required.
+
+- Follow-up PR run #43 passed the version assertion, then timed out on hidden `launchAtLogin` (Settings V2 group navigation). Smoke now selects About, Desktop, Diagnostics, Notifications, then Desktop again through actual navigation, checks the active section, and preserves every existing action and assertion. Full CI remains required.
