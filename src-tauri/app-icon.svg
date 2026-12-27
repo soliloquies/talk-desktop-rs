@@ -1,7 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
-<title>Talk Desktop RS — Modern Blue</title>
-<defs><linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#49a3ff"/><stop offset="1" stop-color="#1355ba"/></linearGradient></defs>
-<rect x="8" y="8" width="112" height="112" rx="26" fill="url(#blue)"/>
-<path d="M29 39 Q29 30 40 30 H85 Q96 30 96 42 V68 Q96 80 84 80 H57 L37 95 V80 Q29 79 29 68Z" fill="white"/>
-<circle cx="47" cy="55" r="4.5" fill="#2877d1"/><circle cx="63" cy="55" r="4.5" fill="#2877d1"/><circle cx="79" cy="55" r="4.5" fill="#2877d1"/>
+<title>Talk Desktop RS — Slate Breeze</title>
+<defs>
+ <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#c0def6"/></linearGradient>
+ <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#258cd2"/><stop offset="1" stop-color="#164681"/></linearGradient>
+</defs>
+<rect x="8" y="8" width="112" height="112" rx="26" fill="url(#tile)" stroke="#afcce3" stroke-width="1"/>
+<path d="M67 34H41a19 19 0 0 0-19 19v13a15 15 0 0 0 15 15h4v13l17-13h9a19 19 0 0 0 19-19V53a19 19 0 0 0-19-19Z" fill="#f0f7fd" stroke="url(#ink)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M68 54h23a15 15 0 0 1 15 15v12a15 15 0 0 1-15 15h-1v11L75 96h-7a15 15 0 0 1-15-15V69a15 15 0 0 1 15-15Z" fill="#deefff" stroke="#175f9f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

@@ -187,21 +187,41 @@ fn tray_image(unread:bool,mono:bool)->tauri::image::Image<'static>{
   if unread&&circle(x,y,0.79,0.79,0.20){
    return if circle(x,y,0.79,0.79,0.135){if mono{ink}else{[220,38,58,255]}}else{if mono{transparent}else{white}};
   }
-  let body=rounded(x,y,0.18,0.19,0.82,0.68,0.12)||((0.25..0.46).contains(&x)&&y>=0.62&&y<=0.83-(x-0.25)*0.8);
-  let dot=[0.34,0.50,0.66].iter().any(|cx|circle(x,y,*cx,0.44,0.047));
-  if mono{if body&&!dot{ink}else{transparent}}
-  else if body{if dot{blue}else{white}}
+  let front=rounded(x,y,0.43,0.39,0.84,0.77,0.10)||((0.62..0.75).contains(&x)&&y>=0.72&&y<=0.87);
+  let front_inside=rounded(x,y,0.49,0.45,0.78,0.71,0.05);
+  let back=rounded(x,y,0.16,0.16,0.66,0.58,0.10)||((0.24..0.36).contains(&x)&&y>=0.52&&y<=0.68);
+  let back_inside=rounded(x,y,0.22,0.22,0.60,0.52,0.05);
+  let body=if front{!front_inside}else{back&&!back_inside};
+  if mono{if body{ink}else{transparent}}
+  else if body{white}
   else if rounded(x,y,0.06,0.06,0.94,0.94,0.20){blue}else{transparent}
  })
 }
-fn tray_icon(unread:bool)->tauri::image::Image<'static>{tray_image(unread,cfg!(target_os="macos"))}
+// The macOS menu bar uses a distinct transparent, monochrome Retina template.
+#[cfg(target_os="macos")]
+fn tray_icon(unread:bool)->tauri::image::Image<'static>{
+ let bytes:&'static [u8]=if unread{include_bytes!("../tray/unread@2x.png")}else{include_bytes!("../tray/idle@2x.png")};
+ tauri::image::Image::from_bytes(bytes).unwrap_or_else(|_|tray_image(unread,true))
+}
+#[cfg(not(target_os="macos"))]
+fn tray_icon(unread:bool)->tauri::image::Image<'static>{
+ // Use the same newly designed silhouette on Windows, with a separate colored unread dot.
+ tray_image(unread,false)
+}
 fn update_badges(app:&tauri::AppHandle,force:bool){
  let desktop=app.state::<Desktop>();
  let (count,changed)=match desktop.unread.lock(){Ok(mut u)=>{let count=total_unread(&u);let changed=force||u.shown!=Some(count);u.shown=Some(count);(count,changed)},Err(_)=>return};
  let calls=desktop.calls.lock().map(|c|c.alerts.len()).unwrap_or(0);
  if let Some(tray)=app.tray_by_id("talk-tray"){
   let _=tray.set_tooltip(Some(format!("Talk Desktop RS · {count} unread · {calls} call alerts")));
-  if changed{let _=tray.set_icon(Some(tray_icon(count>0)));}
+  if changed{
+   // Replacing a template with set_icon() renders its raw black pixels.
+   // Update both the image and template status atomically on macOS.
+   #[cfg(target_os="macos")]
+   {let _=tray.set_icon_with_as_template(Some(tray_icon(count>0)),true);}
+   #[cfg(not(target_os="macos"))]
+   {let _=tray.set_icon(Some(tray_icon(count>0)));}
+  }
  }
  if let Some(w)=app.get_webview_window("main"){
   if changed{
@@ -281,6 +301,18 @@ mod tests{
    assert_ne!(idle.rgba(),unread.rgba());
    let center=(25*32+25)*4;assert_eq!(unread.rgba()[center+3],255);
    if !mono{assert_eq!(&unread.rgba()[center..center+4],&[220,38,58,255]);}
+  }
+ }
+ #[cfg(target_os="macos")]
+ #[test]fn native_template_assets_decode_and_preserve_alpha(){
+  let idle=tray_icon(false);let unread=tray_icon(true);
+  assert_eq!((idle.width(),idle.height()),(36,36));
+  assert_eq!((unread.width(),unread.height()),(36,36));
+  assert_ne!(idle.rgba(),unread.rgba());
+  for image in [idle,unread]{
+   assert!(image.rgba().chunks_exact(4).any(|p|p[3]==0));
+   assert!(image.rgba().chunks_exact(4).any(|p|p[3]==255));
+   assert!(image.rgba().chunks_exact(4).all(|p|p[3]==0||p[..3]==[0,0,0]));
   }
  }
  #[test]fn desktop_link_scope(){

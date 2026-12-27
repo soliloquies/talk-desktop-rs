@@ -1,3 +1,25 @@
+## v2.0.0-alpha.5 — Light theme and macOS menu bar refinement
+
+- Blend reply quotations into incoming/outgoing bubbles rather than a bright white card; soften the light chat canvas while retaining the midnight dark palette.
+- Fit portrait and square thumbnail width after decode, remove solid letterbox paint, retain 210px reserved timeline height and original-view/download controls.
+- Simplify macOS idle/unread transparent PNG template silhouettes and update image plus template status atomically so system appearance controls the tint. Windows tray and Dock badges are unchanged.
+- Browser regression covers delayed portrait rendering, unchanged vertical scroll geometry and the reply surface.
+
+## v2.0.0-alpha.4 — Slate Breeze UI
+
+- Replace muted teal-on-gray chrome with crisp white and blue in the light theme, a sage chat canvas, restrained green outgoing bubbles, and blue-oriented midnight dark mode. Preserve explicit plain/gradient wallpaper and bubble/density preferences.
+- Move workspace destinations to a compact five-item bottom navigation; preserve the account rail, all existing control IDs, and server-workspace shortcut. Refine search, chat-row hierarchy, independent fallback avatar colors, rounded line icons and composer focus.
+- Restyle Settings as a grouped workspace with tinted section icons and a compact diagnostics panel. Keep the exact connection/push verification semantics and all messaging, media and calendar behavior.
+- Recolor the original double-bubble application mark in blue; keep transparent macOS menu-bar PNG and all desktop badges. No third-party artwork or exact proprietary UI replica.
+- Release only after UI and both native build/upgrade gates pass; real-device and server acceptance remain separate.
+
+## v2.0.0-alpha.3 — Slate Aqua UI
+
+- Refresh both themes, the independent double-bubble app mark, action icons, account rail, message bubbles, composer, details, calendar controls and native menus.
+- Expand Settings into a full-workspace dialog with theme preview cards, native select controls, rounded switches and compact status rows. Preserve existing handlers, focus lifecycle and connectivity semantics.
+- Dedicated transparent monochrome PNG menu-bar icons for macOS normal/unread states, embedded Retina resource with existing template coloring; keep Dock badge and Windows taskbar overlay.
+- Release only after existing Windows/macOS and UI CI gates succeed. Real-device and real-server validation remains separate.
+
 ## v2.0.0-alpha.2 — Unified chrome and connectivity diagnostics
 
 - Unify account rail, sidebar, header, details and composer surfaces in light and dark themes. On macOS use a matching overlay title strip with native traffic lights; Windows retains native chrome and syncs its theme preference.

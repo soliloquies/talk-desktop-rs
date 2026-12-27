@@ -7,6 +7,7 @@ function closeMenus(except){for(const [id,menuId] of menus){if(id===except)conti
 for(const [id,menuId] of menus){
  const toggle=byId(id),menu=byId(menuId);
  toggle.addEventListener("click",()=>{const open=menu.hidden;closeMenus();menu.hidden=!open;toggle.setAttribute("aria-expanded",String(open));if(open)menu.querySelector("button:not([hidden]):not(:disabled)")?.focus();});
+ menu.addEventListener("keydown",e=>{if(!["ArrowDown","ArrowUp","Home","End"].includes(e.key))return;const items=[...menu.querySelectorAll("button:not([hidden]):not(:disabled)")];if(!items.length)return;e.preventDefault();let i=items.indexOf(document.activeElement);i=e.key==="Home"?0:e.key==="End"?items.length-1:(i+(e.key==="ArrowDown"?1:-1)+items.length)%items.length;items[i].focus();});
  menu.addEventListener("click",e=>{if(e.target.closest("button")){const hadFocus=menu.contains(document.activeElement);closeMenus();if(hadFocus&&document.activeElement===document.body)toggle.focus();}});
 }
 document.addEventListener("pointerdown",e=>{if(!e.target.closest(".disclosure"))closeMenus();});
@@ -25,9 +26,13 @@ function bindAccountHint(button,account,status){
 }
 byId("accountRail").addEventListener("scroll",hideAccountHint);window.addEventListener("resize",hideAccountHint);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")hideAccountHint();});
-function settingsPage(key){for(const b of document.querySelectorAll("[data-settings-page]"))b.setAttribute("aria-pressed",String(b.dataset.settingsPage===key));for(const panel of document.querySelectorAll("[data-settings-panel]"))panel.hidden=panel.dataset.settingsPanel!==key;document.querySelector(".settingsContent").scrollTop=0;}
+const themeSelect=byId("theme"),themeChoices=[...document.querySelectorAll("[data-theme-choice]")];
+function syncThemeChoices(){for(const b of themeChoices)b.setAttribute("aria-pressed",String(b.dataset.themeChoice===themeSelect.value));}
+for(const b of themeChoices)b.addEventListener("click",()=>{themeSelect.value=b.dataset.themeChoice;themeSelect.dispatchEvent(new Event("change",{bubbles:true}));});
+themeSelect.addEventListener("change",syncThemeChoices);syncThemeChoices();
+function settingsPage(key){syncThemeChoices();for(const b of document.querySelectorAll("[data-settings-page]"))b.setAttribute("aria-pressed",String(b.dataset.settingsPage===key));for(const panel of document.querySelectorAll("[data-settings-panel]"))panel.hidden=panel.dataset.settingsPanel!==key;document.querySelector(".settingsContent").scrollTop=0;}
 for(const b of document.querySelectorAll("[data-settings-page]"))b.addEventListener("click",()=>settingsPage(b.dataset.settingsPage));
-function updateNav(filter){const archived=filter==="archived";byId("sidebarTitle").textContent=archived?"Archived":"Chats";byId("workspaceHome").setAttribute("aria-current",archived?"false":"page");byId("archiveNav").setAttribute("aria-current",archived?"page":"false");}
+function updateNav(filter){byId("home").removeAttribute("aria-current");const archived=filter==="archived";byId("sidebarTitle").textContent=archived?"Archived":"Chats";byId("workspaceHome").setAttribute("aria-current",archived?"false":"page");byId("archiveNav").setAttribute("aria-current",archived?"page":"false");}
 window.RSWorkspace={closeMenus,bindAccountHint,hideAccountHint,settingsPage,updateNav};
 // Mocked/fast IPC may have populated accounts before this script initialized.
 if(accounts.length)renderRail();
