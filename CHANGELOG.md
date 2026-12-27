@@ -1,3 +1,10 @@
+## v2.0.0-alpha.7 — Slate Aqua full-height
+
+- Extend navigation and chat surfaces to the top of the main window. Keep macOS native traffic lights; use bounded Windows window controls and resize regions.
+- Empty chat canvas, explicit Home workspace, aligned Calendar and Settings surfaces, improved preset cards and local custom wallpaper.
+- Both dark and light messages use a consistent surface per theme; preserve scroll anchoring, media geometry and existing settings.
+- Remove diagnostic Push WSS probe, endpoint discovery and status card. Keep authenticated Nextcloud API latency, actual conversation list refresh time and independent Talk signaling state.
+
 ## v2.0.0-alpha.6 — Wallpaper workspace
 
 - Separate left navigation chrome from a continuous right chat surface; header and composer tint follow the selected wallpaper in both themes.

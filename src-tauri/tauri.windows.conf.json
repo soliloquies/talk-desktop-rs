@@ -1,0 +1,16 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "Talk Desktop RS",
+        "width": 1120,
+        "height": 720,
+        "minWidth": 760,
+        "minHeight": 480,
+        "label": "main",
+        "dragDropEnabled": false,
+        "decorations": false
+      }
+    ]
+  }
+}

@@ -24,7 +24,7 @@
 }
 .uiIcon{stroke-width:1.75}
 button{transition:background-color .14s ease,border-color .14s ease,color .14s ease}
-.rail,.sidebar,.workspaceTabs,.sideBottom,.sidebar footer,.threadHead,.infoPanel,.infoPanel header,.detailTabs,#composer,#macTitlebar{background:var(--rs-chrome)}
+.rail,.sidebar,.workspaceTabs,.sideBottom,.sidebar footer,.threadHead,.infoPanel,.infoPanel header,.detailTabs,#composer{background:var(--rs-chrome)}
 .rail .avatarAccount.active::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:4px;background:var(--primary)}
 .rail .avatarAccount.active .profileAvatar{box-shadow:0 0 0 2px var(--rs-chrome),0 0 0 3px var(--primary)}
 .rail .avatarAccount .badge{border:2px solid var(--rs-chrome)}
@@ -63,7 +63,6 @@ button{transition:background-color .14s ease,border-color .14s ease,color .14s e
 .popupMenu button .uiIcon{width:17px;height:17px}
 .popupMenu button[hidden]{display:none}
 #manageDialog{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;border-radius:0;background:var(--rs-chrome);box-shadow:none;overflow:hidden}
-#macTitlebar:not([hidden])~#manageDialog{top:30px;height:calc(100% - 30px)}
 #manageDialog[open]{display:flex;flex-direction:column}
 #manageDialog>.dialogTitle{padding:9px 22px;border-bottom:1px solid var(--line);flex:none;min-height:52px}
 #manageDialog .settingsLayout{flex:1;min-height:0;margin:0;gap:0;grid-template-columns:clamp(170px,24vw,260px) minmax(0,1fr)}
@@ -110,7 +109,6 @@ button{transition:background-color .14s ease,border-color .14s ease,color .14s e
 
 /* Slate Breeze: purposeful layout change, not only a palette override. */
 :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:400}
-#macTitlebar{font-weight:500;font-size:12px;border-bottom-color:var(--line)}
 .rail{border-right:1px solid var(--line);padding-top:11px}
 .rail .avatarAccount.active::before{width:2px;top:11px;bottom:11px}
 .rail .avatarAccount.active .profileAvatar{box-shadow:0 0 0 2px var(--rs-chrome),0 0 0 3.5px var(--primary)}

@@ -1,0 +1,123 @@
+/* Slate Aqua full-height: independent local chrome, never a window-wide title strip. */
+:root{
+ --work-surface:#edf3f6;--nav-surface:var(--rs-chrome);
+ --wallpaper-strength:100%;--custom-wallpaper:none;
+}
+:root[data-theme=dark]{--work-surface:#16242d;--nav-surface:var(--rs-chrome);--mine:#293846;--theirs:#293846}
+.app{height:100%;min-height:0;position:relative}
+.app .rail,.app .sidebar,.app .sidebar footer,.app .workspaceTabs{background:var(--nav-surface)}
+.app .rail,.app .sidebar,.app main{height:100%;min-height:0}
+.app main{border-radius:0;border-left:0}
+.railTitleSpace,.sidebarTitleSpace{display:none}
+:root[data-platform=mac] .railTitleSpace,:root[data-platform=mac] .sidebarTitleSpace{display:block;height:32px;flex:none;width:100%;user-select:none}
+:root[data-platform=mac] .rail{padding-top:0}
+:root[data-platform=mac] .sidebar header.sideHead{padding-top:0}
+:root[data-platform=mac] .app:has(.sidebar[hidden]) .rail{width:84px;flex-basis:84px}
+.threadNames{user-select:none}
+.app[data-workspace=empty] .threadHead,.app[data-workspace=home] .threadHead{background:transparent;border-color:transparent}
+.app[data-workspace=empty] .threadHead #headerAvatar,.app[data-workspace=empty] .threadHead .threadNames,.app[data-workspace=home] .threadHead #headerAvatar,.app[data-workspace=home] .threadHead .threadNames{visibility:hidden}
+.app[data-workspace=empty] .threadHead{position:absolute;top:0;left:0;right:0;z-index:2;pointer-events:none}
+.app[data-workspace=empty] .threadHead #toggleSidebar{pointer-events:auto}
+.app[data-workspace=empty] #messages{padding-top:16px}
+.emptyConversation{background:var(--date-bg);color:var(--date-ink);padding:6px 15px;border-radius:18px;font-size:13px;font-weight:550}
+:root[data-wallpaper] .app[data-workspace=home] main{background:var(--work-surface)}
+.app[data-workspace=home] .homePanel{background:transparent!important;box-shadow:none;max-width:690px;width:100%;margin-inline:auto}
+.homeQuick{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.homeQuick button{border-radius:10px;background:var(--panel)}
+/* All controls are bounded to their own pane. */
+.windowControlSlot{position:absolute;inset:0 0 auto 0;height:30px;z-index:6;display:flex;align-items:stretch;pointer-events:none}
+.windowDrag{flex:1;pointer-events:auto;user-select:none}
+.windowButton{pointer-events:auto;flex:none;width:42px;height:30px;border:0;border-radius:0;background:transparent;padding:0;font:16px/1 "Segoe UI",sans-serif;color:var(--ink)}
+.windowButton:hover{background:var(--selected)}
+.windowClose:hover{background:#c42b1c;color:white}
+:root[data-custom-frame=true] .app>main .threadHead{margin-top:30px}
+:root[data-custom-frame=true] .app .infoPanel{padding-top:30px}
+:root[data-custom-frame=true] .app[data-workspace=empty] .threadHead{top:30px;margin-top:0}
+:root[data-custom-frame=true][data-resize-edge=North],:root[data-custom-frame=true][data-resize-edge=South]{cursor:ns-resize}
+:root[data-custom-frame=true][data-resize-edge=East],:root[data-custom-frame=true][data-resize-edge=West]{cursor:ew-resize}
+:root[data-custom-frame=true][data-resize-edge=NorthWest],:root[data-custom-frame=true][data-resize-edge=SouthEast]{cursor:nwse-resize}
+:root[data-custom-frame=true][data-resize-edge=NorthEast],:root[data-custom-frame=true][data-resize-edge=SouthWest]{cursor:nesw-resize}
+/* Full-window settings: title belongs to its left navigation, not the right workspace. */
+#manageDialog[open]{display:grid;grid-template-columns:clamp(174px,24vw,260px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);background:var(--nav-surface)}
+#manageDialog>.dialogTitle{grid-column:1;grid-row:1;border-right:1px solid var(--line);border-bottom:0;padding:10px 12px}
+#manageDialog .settingsLayout{display:contents}
+#manageDialog .settingsNav{grid-column:1;grid-row:2;border-right:1px solid var(--line)}
+#manageDialog .settingsContent{grid-column:2;grid-row:1/3;min-height:0;background:var(--work-surface);padding-top:22px}
+:root[data-platform=mac] #manageDialog>.dialogTitle{padding-top:36px}
+:root[data-custom-frame=true] #manageDialog .settingsContent{padding-top:40px}
+:root[data-custom-frame=true] #manageDialog .windowControlSlot{left:clamp(174px,24vw,260px)}
+/* Calendar is a page with its own left controls and an unobstructed right workspace. */
+#calendarDialog{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none;padding:0;background:var(--work-surface);overflow:hidden}
+#calendarDialog[open]{display:grid;grid-template-columns:clamp(170px,22vw,240px) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+#calendarDialog::backdrop{background:transparent}
+#calendarDialog>.dialogTitle{grid-column:1;grid-row:1;background:var(--nav-surface);padding:14px 12px;gap:6px;border-right:1px solid var(--line)}
+#calendarDialog>.dialogTitle>div{min-width:0}
+#calendarDialog .calToolbar{grid-column:1;grid-row:2/4;align-content:start;align-items:center;margin:0;overflow:auto;padding:14px 12px;background:var(--nav-surface);border-right:1px solid var(--line);gap:8px}
+#calendarDialog .calToolbar #calChoice,#calendarDialog .calToolbar .calZoneLabel{width:100%;min-width:0;max-width:none}
+#calendarDialog .calZoneLabel{display:grid;gap:4px;margin:0}
+#calendarDialog .calZoneLabel select{max-width:none}
+#calendarDialog .calToolbar #calMonth{font-size:15px;min-width:0;flex:1;text-align:center;margin:0}
+#calendarDialog .calToolbar #calNew{width:100%}
+#calendarDialog #calStatus{grid-column:2;grid-row:1;margin:16px 18px 0;min-width:0}
+#calendarDialog .calLayout{grid-column:2;grid-row:2/4;min-width:0;min-height:0;overflow:auto;padding:12px 18px 20px;grid-template-columns:minmax(230px,1.1fr) minmax(200px,.9fr);gap:14px;align-content:start}
+#calendarDialog .calGrid,#calendarDialog .calAgendaPane{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:10px}
+#calendarDialog .calAgendaPane{max-height:none}
+:root[data-platform=mac] #calendarDialog>.dialogTitle{padding-top:36px}
+:root[data-custom-frame=true] #calendarDialog #calStatus{margin-top:40px}
+:root[data-custom-frame=true] #calendarDialog .windowControlSlot{left:clamp(170px,22vw,240px)}
+@media(max-width:850px){#calendarDialog .calLayout{grid-template-columns:minmax(0,1fr)}#calendarDialog .calAgendaPane{overflow:visible}}
+/* Preset tiles and shared appearance preview. */
+.wallpaperChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.wallpaperChoice{display:grid;gap:5px;text-align:left;padding:6px;background:var(--panel);border-radius:10px;font-size:12px}
+.wallpaperChoice[aria-pressed=true]{outline:2px solid var(--primary);border-color:transparent;color:var(--primary);font-weight:650}
+.wallpaperSwatch{height:43px;border-radius:6px;background:var(--canvas);display:block}
+[data-preset=meadow] .wallpaperSwatch{background:#c6ddba url("wallpapers/meadow-light.png") center/180px}
+[data-preset=ocean] .wallpaperSwatch{background:#c8dfeb url("wallpapers/ocean-light.png") center/180px}
+[data-preset=night] .wallpaperSwatch{background:#dddce9 url("wallpapers/night-light.png") center/180px}
+[data-preset=sand] .wallpaperSwatch{background:linear-gradient(130deg,#f5e5c6,#dac2a4)}
+[data-preset=carbon] .wallpaperSwatch{background:linear-gradient(130deg,#505862,#282f38)}
+[data-preset=plain] .wallpaperSwatch{background:#e6ecea}
+[data-preset=gradient] .wallpaperSwatch{background:linear-gradient(135deg,#d5e5d4,#e4edf7)}
+:root[data-theme=dark] [data-preset=meadow] .wallpaperSwatch{background:#24372f url("wallpapers/meadow-dark.png") center/180px}
+:root[data-theme=dark] [data-preset=ocean] .wallpaperSwatch{background:#203547 url("wallpapers/ocean-dark.png") center/180px}
+:root[data-theme=dark] [data-preset=night] .wallpaperSwatch{background:#252b42 url("wallpapers/night-dark.png") center/180px}
+:root[data-theme=dark] [data-preset=plain] .wallpaperSwatch{background:#182430}
+.wallpaperTools{margin-top:10px}
+#manageDialog .wallpaperTools label{grid-template-columns:1fr minmax(120px,1fr)}
+#wallpaperStrength{accent-color:var(--primary)}
+#wallpaperFile{font-size:11px;max-width:100%;padding:5px}
+#wallpaperStatus:empty{display:none}
+:root[data-wallpaper=sand]{--canvas:#e9dcc9;--canvas-a:#d5b99a;--canvas-b:#f2e7d2;--wallpaper-wash:linear-gradient(140deg,var(--canvas-b),var(--canvas-a));--date-bg:#f0e5d7;--date-ink:#775c41}
+:root[data-theme=dark][data-wallpaper=sand]{--canvas:#443a31;--canvas-a:#3a312a;--canvas-b:#54493e;--date-bg:#54483a;--date-ink:#e7d9c8}
+:root[data-wallpaper=carbon]{--canvas:#c9d0d6;--canvas-a:#b7c2cc;--canvas-b:#e4e8ec;--wallpaper-wash:linear-gradient(140deg,var(--canvas-b),var(--canvas-a));--date-bg:#e5eaf0;--date-ink:#394b5b}
+:root[data-theme=dark][data-wallpaper=carbon]{--canvas:#252d37;--canvas-a:#1b232d;--canvas-b:#353f49;--date-bg:#3a4652;--date-ink:#dce4ed}
+:root[data-wallpaper=custom]{--wallpaper-art:var(--custom-wallpaper);--wallpaper-wash:none}
+:root[data-wallpaper=custom] .app main,:root[data-wallpaper=custom] .appearancePreview{background-size:cover,cover;background-position:center;background-repeat:no-repeat}
+:root[data-wallpaper] .app main:not(:has(.homePanel)),:root[data-wallpaper] .appearancePreview{background-image:linear-gradient(color-mix(in srgb,var(--canvas) calc(100% - var(--wallpaper-strength)),transparent),color-mix(in srgb,var(--canvas) calc(100% - var(--wallpaper-strength)),transparent)),var(--wallpaper-art),var(--wallpaper-wash);background-size:auto,360px auto,cover;background-repeat:no-repeat,repeat,no-repeat;background-position:center,0 0,center}
+:root[data-wallpaper=custom] .app main:not(:has(.homePanel)),:root[data-wallpaper=custom] .appearancePreview{background-size:cover,cover,cover;background-repeat:no-repeat}
+:root[data-wallpaper=plain] .app main,:root[data-wallpaper=plain] .appearancePreview{background-image:none,none}
+:root[data-theme=dark] #messages .bubble,:root[data-theme=dark] #messages .mine .bubble{background:#293846}
+:root[data-theme=dark][data-bubbles=false] #messages .bubble,:root[data-theme=dark][data-bubbles=false] #messages .mine .bubble{background:transparent}
+:root[data-theme=dark] .appearancePreview .previewIncoming,:root[data-theme=dark] .appearancePreview .previewOutgoing{background:#293846;color:var(--ink)}
+
+:root[data-custom-frame=true] .app>.mainWindowSlot{left:0;z-index:8}
+:root[data-custom-frame=true] .app>.mainWindowSlot .windowDrag{pointer-events:none}
+:root[data-custom-frame=true] .sidebarTitleSpace{display:block;height:20px;flex:none;width:100%}
+
+.mainNativeDrag{display:none}
+:root[data-custom-frame=true] .mainNativeDrag{display:block;position:absolute;top:0;left:0;right:0;height:30px;user-select:none;z-index:4}
+/* Keep the blank preset blank at every workspace state. */
+:root[data-wallpaper=plain] .app main:not(:has(.homePanel)),:root[data-wallpaper=plain] .appearancePreview{background-image:none,none}
+.popupMenu,.sharedContext,.emojiPanel{border:1px solid var(--line);border-radius:12px;box-shadow:var(--menu-shadow)}
+.popupMenu button,.sharedContext button{min-height:36px;border-radius:8px;text-align:left}
+.messageActions button{min-width:36px;min-height:36px}
+.infoPanel .infoBody{padding:12px}
+.infoPanel .detailTabs button{min-height:34px}
+dialog:not(#manageDialog):not(#calendarDialog) input,dialog:not(#manageDialog):not(#calendarDialog) select{border-radius:10px}
+#calendarDialog #calStatus{align-self:start}
+#calendarDialog .calToolbar #calPrev,#calendarDialog .calToolbar #calNext{flex:none}
+#calendarDialog .calToolbar #calMonth{font-size:14px}
+:root[data-custom-frame=true] .app .rail{padding-top:31px}
+:root[data-custom-frame=true] .app .sidebarTitleSpace{height:26px}
+
+.diagnosticActions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}.diagnosticActions span{font-size:12px;color:var(--muted)}#connectivityCopyFallback{width:100%;min-height:90px}
