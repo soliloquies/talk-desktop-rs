@@ -47,7 +47,9 @@ function pumpImages(){while(activeImages<4&&imageQueue.length){const job=imageQu
  else if(valid){imageFailures.set(job.key,Date.now()+60000);if(imageFailures.size>150)imageFailures.delete(imageFailures.keys().next().value);}
  if(pendingImages.get(job.key)===job)pendingImages.delete(job.key);job.resolve(valid?v:null);
  }).finally(()=>{activeImages--;pumpImages();});}}
+function avatarTone(element,key){let h=0;for(const ch of String(key||""))h=(Math.imul(h,31)+ch.codePointAt(0))>>>0;element.dataset.avatarTone=String(h%6);}
 function avatar(element,id,t,name){
+ avatarTone(element,t||name);
  element.dataset.avatarKey=roomKey(id,t);element.replaceChildren(document.createTextNode(name.slice(0,2).toUpperCase()));
  if(!id||!t)return;
  imageRequest("a:"+roomKey(id,t),{id,kind:"avatar",token:t,fileId:null}).then(data=>{
@@ -55,7 +57,7 @@ function avatar(element,id,t,name){
  });
 }
 function profileAvatar(element,a){
- const key="p:"+a.id;element.replaceChildren(document.createTextNode(a.username.slice(0,2).toUpperCase()));
+ const key="p:"+a.id;avatarTone(element,a.id);element.replaceChildren(document.createTextNode(a.username.slice(0,2).toUpperCase()));
  const cached=avatarCache.get(key);if(cached!==undefined){const img=make("img");img.alt="";img.src=cached;element.replaceChildren(img);return;}
  imageRequest(key,{id:a.id,kind:"profile",token:null,fileId:null}).then(data=>{if(!data||!element.isConnected)return;const img=make("img");img.alt="";img.src=data;element.replaceChildren(img);});
 }
@@ -86,7 +88,7 @@ function renderRooms(){
  const content=[];let section="";for(const r of items){
    const group=r.isFavorite?"Favorites":"Other conversations";if(filter==="all"&&group!==section){section=group;content.push(make("div",group,"roomSection"));}
    const b=button(null,()=>selectRoom(r.token),"room"+(r.token===token?" active":"")+(Number(r.unreadMessages)>0?" unseen":""));b.setAttribute("aria-current",r.token===token?"true":"false");
-   const av=make("span",roomName(r).slice(0,2).toUpperCase(),"avatar");b.append(av);
+   const av=make("span",roomName(r).slice(0,2).toUpperCase(),"avatar");avatarTone(av,r.token||roomName(r));b.append(av);
    const body=make("span",null,"roomBody"),line=make("span",null,"roomLine");
    
    line.append(make("span",roomName(r),"roomName"),make("span",shortTime(r.lastActivity),"stamp"));
@@ -103,7 +105,7 @@ function renderRooms(){
  const a=currentAccount();$("accountTitle").textContent=a?.username||"No account";$("accountTitle").title=a?.server||"";$("accountHost").textContent=a?hostLabel(a):"";$("accountHost").title=a?.server||"";
  $("connection").textContent=selected?(errors.get(selected)||"Connected · syncing"):"Not connected";
  $("statusDot").className="dot"+(selected?(errors.has(selected)?" error":" online"):"");$("newRoom").disabled=!a;$("fullTalk").disabled=!a;
- if(room()){ $("star").textContent=room().isFavorite?"Remove from favorites":"Add to favorites";$("star").classList.toggle("active",!!room().isFavorite); }
+ if(room()){ $("star").replaceChildren(window.RSIcon("star"),document.createTextNode(room().isFavorite?"Remove from favorites":"Add to favorites"));$("star").classList.toggle("active",!!room().isFavorite); }
 }
 function renderHome(){
  if(token)return;const a=currentAccount(),pane=$("messages");if(!a)return;
@@ -112,7 +114,7 @@ function renderHome(){
  const unread=rows.reduce((n,r)=>n+Number(r.unreadMessages||0),0);const summary=make("div",null,"homeSummary");summary.append(make("strong",String(unread)),make("span","Unread messages"));panel.append(summary);
  const recent=rows.slice().sort((a,b)=>Number(b.lastActivity||0)-Number(a.lastActivity||0)).slice(0,7);
  if(recent.length){panel.append(make("h3","Recent conversations"));const list=make("div",null,"homeRecent");
- for(const r of recent){const b=button(null,()=>{if(selected===a.id)selectRoom(r.token);},"homeRoom");const av=make("span",roomName(r).slice(0,2).toUpperCase(),"avatar");b.append(av);const desc=make("span",null,"homeRoomText");desc.append(make("strong",roomName(r)),make("small",M.preview(r.lastMessage)||"No messages"));b.append(desc);if(Number(r.unreadMessages)>0)b.append(make("span",r.unreadMessages>99?"99+":r.unreadMessages,"unread"));list.append(b);}
+ for(const r of recent){const b=button(null,()=>{if(selected===a.id)selectRoom(r.token);},"homeRoom");const av=make("span",roomName(r).slice(0,2).toUpperCase(),"avatar");avatarTone(av,r.token||roomName(r));b.append(av);const desc=make("span",null,"homeRoomText");desc.append(make("strong",roomName(r)),make("small",M.preview(r.lastMessage)||"No messages"));b.append(desc);if(Number(r.unreadMessages)>0)b.append(make("span",r.unreadMessages>99?"99+":r.unreadMessages,"unread"));list.append(b);}
  panel.append(list);}else panel.append(make("p","No conversations yet."));
  pane.replaceChildren(panel);
 }
@@ -140,7 +142,7 @@ async function fetchRooms(fresh){
  });
 
 }
-function markActiveRoom(){window.TalkExtras?.refresh();const r=room();if(r){$("roomTitle").textContent=roomName(r);$("threadStatus").textContent=(r.hasCall?"Call in progress · ":"")+(r.type===1?"Direct message":"Conversation");$("star").textContent=r.isFavorite?"Remove from favorites":"Add to favorites";avatar($("headerAvatar"),selected,token,roomName(r));$("infoHeading").textContent=roomName(r);$("infoName").textContent=roomName(r);$("infoDescription").textContent=r.description||"";$("roomNotify").value=String(r.notificationLevel??0);$("notifySetting").hidden=!enabled("notification-levels");}}
+function markActiveRoom(){window.TalkExtras?.refresh();const r=room();if(r){window.RSWorkspace?.updateNav(filter);$("roomTitle").textContent=roomName(r);$("threadStatus").textContent=(r.hasCall?"Call in progress · ":"")+(r.type===1?"Direct message":"Conversation");$("star").replaceChildren(window.RSIcon("star"),document.createTextNode(r.isFavorite?"Remove from favorites":"Add to favorites"));avatar($("headerAvatar"),selected,token,roomName(r));$("infoHeading").textContent=roomName(r);$("infoName").textContent=roomName(r);$("infoDescription").textContent=r.description||"";$("roomNotify").value=String(r.notificationLevel??0);$("notifySetting").hidden=!enabled("notification-levels");}}
 function saveDraft(){if(selected&&token&&!context)drafts.set(roomKey(selected,token),$("message").value);}
 function clearContext(){context=null;$("composeContext").hidden=true;updateComposeAction();}
 function updateComposeAction(){const label=context?.mode==="edit"?"Save edit":"Send message";$("sendButton").title=label;$("sendButton").setAttribute("aria-label",label);}
@@ -224,7 +226,7 @@ function makeMessage(m,prev){
  const grouped=prev&&!M.isSystem(prev)&&prev.actorId===m.actorId&&prev.actorType===m.actorType&&Number(m.timestamp)-Number(prev.timestamp)<300;
  const el=make("article",null,"message"+(mine?" mine":"")+(grouped?" grouped":""));el.dataset.mid=String(m.id);
  if(!grouped){const meta=make("div",null,"meta");if(!mine)meta.append(make("strong",m.actorDisplayName||m.actorId||"Participant"));el.append(meta);
- const av=make("span",(m.actorDisplayName||m.actorId||"?").slice(0,2).toUpperCase(),"messageAvatar");el.append(av);
+ const av=make("span",(m.actorDisplayName||m.actorId||"?").slice(0,2).toUpperCase(),"messageAvatar");avatarTone(av,m.actorId||m.actorDisplayName);el.append(av);
  const a=currentAccount(),c=nowRoom();const load=()=>{if(!current(c)||!av.isConnected)return;if(mine&&a)profileAvatar(av,a);else if(m.actorType==="users"&&m.actorId){imageRequest("u:"+c.id+"|"+m.actorId,{id:c.id,kind:"user_avatar",token:m.actorId,fileId:null}).then(data=>{if(data&&av.isConnected&&current(c)){const image=make("img");image.src=data;image.alt="";av.replaceChildren(image);}});}else if(Number(room()?.type)===1)avatar(av,c.id,c.token,m.actorDisplayName||"?");};
  if(messageObserver){previewCallbacks.set(av,load);messageObserver.observe(av);}else queueMicrotask(load);
  }
@@ -588,7 +590,7 @@ $("loginForm").onsubmit=async e=>{
 };
 $("manualForm").onsubmit=async e=>{e.preventDefault();if($("browserLogin").disabled||!$("server").reportValidity())return;discardPrepared();const b=e.submitter;b.disabled=true;setLogin("Connecting…");try{const a=await invoke("add_account",{server:$("server").value,username:$("username").value,password:$("password").value});await finishLogin(a);}catch(e){setLogin(fail(e));}finally{b.disabled=false;$("password").value="";}};
 $("accountDialog").addEventListener("close",()=>{discardPrepared();$("server").readOnly=false;loginRun++;if(loginId)invoke("cancel_login",{id:loginId}).catch(()=>{});loginId=null;$("browserLogin").disabled=false;$("password").value=""});
-$("closeDialog").onclick=()=>$("accountDialog").close();$("add").onclick=showAdd;$("welcomeAdd").onclick=showAdd;$("home").onclick=()=>{if(!selected)showAdd();else{saveDraft();resetRoom();renderRooms();}};
+$("closeDialog").onclick=()=>$("accountDialog").close();$("add").onclick=showAdd;$("welcomeAdd").onclick=showAdd;$("home").onclick=()=>{if(!selected)showAdd();else{saveDraft();resetRoom();renderRooms();$("home").setAttribute("aria-current","page");$("workspaceHome").setAttribute("aria-current","false");$("archiveNav").setAttribute("aria-current","false");}};
 $("performanceRefresh").onclick=()=>{$("performanceReport").value=JSON.stringify({units:"ms",timings:timings.summary(),media:{entries:avatarCache.size,estimatedBytes:avatarCache.bytes,queued:imageQueue.length,inFlight:activeImages}},null,2);};
 $("closeManage").onclick=()=>$("manageDialog").close();$("manageAdd").onclick=()=>{$("manageDialog").close();showAdd()};
 

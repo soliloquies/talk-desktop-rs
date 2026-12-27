@@ -1,3 +1,11 @@
+## v2.0.0-alpha.4 — Slate Breeze UI
+
+- Replace muted teal-on-gray chrome with crisp white and blue in the light theme, a sage chat canvas, restrained green outgoing bubbles, and blue-oriented midnight dark mode. Preserve explicit plain/gradient wallpaper and bubble/density preferences.
+- Move workspace destinations to a compact five-item bottom navigation; preserve the account rail, all existing control IDs, and server-workspace shortcut. Refine search, chat-row hierarchy, independent fallback avatar colors, rounded line icons and composer focus.
+- Restyle Settings as a grouped workspace with tinted section icons and a compact diagnostics panel. Keep the exact connection/push verification semantics and all messaging, media and calendar behavior.
+- Recolor the original double-bubble application mark in blue; keep transparent macOS menu-bar PNG and all desktop badges. No third-party artwork or exact proprietary UI replica.
+- Release only after UI and both native build/upgrade gates pass; real-device and server acceptance remain separate.
+
 ## v2.0.0-alpha.3 — Slate Aqua UI
 
 - Refresh both themes, the independent double-bubble app mark, action icons, account rail, message bubbles, composer, details, calendar controls and native menus.
