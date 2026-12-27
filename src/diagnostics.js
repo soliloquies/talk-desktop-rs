@@ -23,7 +23,7 @@
   revision++;pending=false;checkedAt=0;accountId=selected;
   $("diagnosticAccount").textContent=currentAccount()?currentAccount().username+" · "+hostLabel(currentAccount()):"No account selected";
   paint("Server","unknown","Authenticated API check");
-  paint("Push","unknown","Endpoint reachability only; no push subscription");
+  paint("Push","unknown","Account /push/ws reachability only; no push subscription");
   $("diagnosticChecked").textContent="Checks repeat every 15 seconds while this page is open.";
   $("connectivityRefresh").disabled=!selected;
   paintSignal();
@@ -32,13 +32,14 @@
   if(!active()||!selected||pending||inFlight)return;
   const id=selected, r=++revision;pending=true;inFlight=true;
   $("connectivityRefresh").disabled=true;
-  if(!checkedAt){paint("Server","checking","Checking authenticated API");paint("Push","checking","Discovering advertised endpoint");}
+  if(!checkedAt){paint("Server","checking","Checking authenticated API");paint("Push","checking","Checking account push endpoint");}
   try{
    const result=await invoke("connectivity_probe",{id});
    if(r!==revision||!active()||id!==selected)return;
    for(const [kind,value] of [["Server",result.server],["Push",result.push]]){
     if(!value||!Object.hasOwn(labels,value.status))throw Error("Invalid connectivity result");
-    paint(kind,value.status,String(value.detail||""),value.latencyMs);
+    const endpoint=kind==="Push"&&typeof result.pushEndpoint==="string"?" · "+result.pushEndpoint:"";
+    paint(kind,value.status,String(value.detail||"")+endpoint,value.latencyMs);
    }
   }catch{
    if(r!==revision||!active()||id!==selected)return;

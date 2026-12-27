@@ -4,6 +4,7 @@
 - Add three bundled, original line-art wallpaper presets: Meadow, Ocean and Orbit, with dark counterparts. Retain Plain and Subtle gradient and existing saved preferences.
 - Use white incoming/outgoing bubbles in light mode, dark slate/blue bubbles in dark mode; preserve bubble visibility setting, reply accents, image geometry and scroll anchoring.
 - Wallpaper selection uses the existing appearance setting and live preview, with no network dependency.
+- Diagnostics uses the selected account’s HTTPS origin and custom port as WSS at /push/ws; independently checks API and WSS reachability and displays the exact endpoint. No device registration or push credentials.
 
 ## v2.0.0-alpha.5 — Light theme and macOS menu bar refinement
 

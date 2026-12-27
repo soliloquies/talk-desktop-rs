@@ -17,63 +17,75 @@ impl Probe {
 }
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct Connectivity { server: Probe, push: Probe }
+pub struct Connectivity { server: Probe, push: Probe, push_endpoint: Option<String> }
 
-fn push_url(caps: &Value) -> Res<Option<Url>> {
-    let Some(raw) = caps.pointer("/capabilities/notify_push/endpoints/websocket").and_then(Value::as_str) else { return Ok(None); };
-    let url = Url::parse(raw).map_err(|_| "Invalid push endpoint")?;
-    if url.scheme() != "wss" || url.host_str().is_none() || !url.username().is_empty()
-        || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
-        return Err("Secure WSS endpoint required".into());
+// The installation exposes notify_push at its account origin, not a URL
+// advertised by a different reverse proxy or domain. Preserve custom ports
+// and IPv6 authority; /push/ws is deliberately an origin-root path.
+fn push_url(server: &str) -> Res<Url> {
+    let mut url = base(server)?;
+    url.set_scheme("wss").map_err(|_| "Invalid secure push endpoint".to_string())?;
+    url.set_path("/push/ws");
+    Ok(url)
+}
+async fn probe_push(url: &Url) -> Probe {
+    let start = Instant::now();
+    match timeout(Duration::from_secs(5), connect_async(url.as_str())).await {
+        Ok(Ok((mut socket, _))) => {
+            let probe = Probe::new("reachable", "WSS handshake only; not subscribed", Some(start));
+            let _ = timeout(Duration::from_millis(500), socket.close(None)).await;
+            probe
+        }
+        Ok(Err(_)) => Probe::new("error", "Push WSS handshake failed", Some(start)),
+        Err(_) => Probe::new("error", "Push WSS check timed out", Some(start)),
     }
-    Ok(Some(url))
 }
 
 #[tauri::command]
 pub async fn connectivity_probe(window: tauri::WebviewWindow, core: State<'_, Core>, id: String) -> Res<Connectivity> {
     main_only(&window)?;
     let (a, pwd) = credentials(&core, &id)?;
-    let start = Instant::now();
-    let caps = timeout(Duration::from_secs(8), request(&core, &a, &pwd, Method::GET, "ocs/v2.php/cloud/capabilities", &[], None)).await;
-    let (server, caps) = match caps {
-        Ok(Ok(c)) if c.get("capabilities").is_some_and(Value::is_object) =>
-            (Probe::new("online", "Authenticated Nextcloud API responded", Some(start)), Some(c)),
-        Ok(Ok(_)) => (Probe::new("error", "Unexpected API response", Some(start)), None),
-        Ok(Err(_)) => (Probe::new("error", "API, authentication or TLS check failed", Some(start)), None),
-        Err(_) => (Probe::new("error", "API check timed out", Some(start)), None),
-    };
-    drop(pwd);
-    let push = match caps.as_ref().map(push_url) {
-        None => Probe::new("unknown", "Server capabilities unavailable", None),
-        Some(Ok(None)) => Probe::new("unknown", "notify_push endpoint not advertised", None),
-        Some(Err(_)) => Probe::new("error", "Invalid or insecure push endpoint", None),
-        Some(Ok(Some(url))) => {
-            let start = Instant::now();
-            match timeout(Duration::from_secs(5), connect_async(url.as_str())).await {
-                Ok(Ok((mut socket, _))) => {
-                    let probe = Probe::new("reachable", "WSS handshake only; not subscribed", Some(start));
-                    let _ = timeout(Duration::from_millis(500), socket.close(None)).await;
-                    probe
-                }
-                Ok(Err(_)) => Probe::new("error", "Push WSS handshake failed", Some(start)),
-                Err(_) => Probe::new("error", "Push WSS check timed out", Some(start)),
-            }
+    let push_target = push_url(&a.server);
+    let push_endpoint = push_target.as_ref().ok().map(|url| url.as_str().to_owned());
+    // Test separately and concurrently: an OCS outage does not imply WSS is down.
+    let server_check = async {
+        let start = Instant::now();
+        let caps = timeout(Duration::from_secs(8), request(&core, &a, &pwd, Method::GET, "ocs/v2.php/cloud/capabilities", &[], None)).await;
+        match caps {
+            Ok(Ok(c)) if c.get("capabilities").is_some_and(Value::is_object) =>
+                Probe::new("online", "Authenticated Nextcloud API responded", Some(start)),
+            Ok(Ok(_)) => Probe::new("error", "Unexpected API response", Some(start)),
+            Ok(Err(_)) => Probe::new("error", "API, authentication or TLS check failed", Some(start)),
+            Err(_) => Probe::new("error", "API check timed out", Some(start)),
         }
     };
+    let push_check = async {
+        match &push_target {
+            Ok(url) => probe_push(url).await,
+            Err(_) => Probe::new("error", "Invalid account HTTPS URL", None),
+        }
+    };
+    let (server, push) = tokio::join!(server_check, push_check);
+    drop(pwd);
     account(&core, &id)?;
-    Ok(Connectivity { server, push })
+    Ok(Connectivity { server, push, push_endpoint })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
     #[test]
-    fn advertised_secure_push_only() {
-        assert!(push_url(&json!({})).unwrap().is_none());
-        for url in ["ws://host/push/ws", "wss://user:pass@host/push/ws", "wss://host/ws?secret=1", "wss://host/ws#fragment"] {
-            assert!(push_url(&json!({"capabilities":{"notify_push":{"endpoints":{"websocket":url}}}})).is_err());
+    fn push_uses_account_origin_and_port() {
+        for (server, expected) in [
+            ("https://cloud.example:58443/", "wss://cloud.example:58443/push/ws"),
+            ("https://other.example:8443/nextcloud/", "wss://other.example:8443/push/ws"),
+            ("https://cloud.example", "wss://cloud.example/push/ws"),
+            ("https://[2001:db8::1]:9000/", "wss://[2001:db8::1]:9000/push/ws"),
+        ] {
+            assert_eq!(push_url(server).unwrap().as_str(), expected);
         }
-        assert_eq!(push_url(&json!({"capabilities":{"notify_push":{"endpoints":{"websocket":"wss://host:8443/push/ws"}}}})).unwrap().unwrap().as_str(), "wss://host:8443/push/ws");
+        for server in ["http://host", "https://user:pass@host/", "https://host/?secret=1", "https://host/#fragment"] {
+            assert!(push_url(server).is_err());
+        }
     }
 }
