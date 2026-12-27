@@ -19,3 +19,8 @@ Original desktop layout, matching graphite dark and frost light, avatar-only rou
 
 ## Release
 Branch/PR preview only. Do not merge/release until CI is green and owner authorizes release. Remaining design settings (custom accent, custom wallpaper) and non-modal Calendar/Settings navigation are not included in this first alpha. No real-server results yet.
+
+## CI repair (2026-12-27)
+- Failing PR run #42, head `c525bdca49bdb6907d70e51ea567d295fc3c248a`: npm check and release notes passed; UI smoke timed out at `tests/ui-smoke.cjs:288`, expecting `1.9.3` despite mock IPC reporting `2.0.0-alpha.1`. Native build/publish jobs were skipped.
+- Use `package.json` version as the shared mock IPC and Settings UI assertion input. Keep the exact assertion, all other smoke checks, and native build gates intact; no version bump or functional change.
+- Post-fix local `npm run check`: 17/17 passed. Full UI smoke attempted but Chromium launcher has no installed browser binary; full PR CI and both native builds remain pending. Real-device and real-server acceptance still required.
