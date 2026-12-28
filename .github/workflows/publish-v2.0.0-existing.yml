@@ -1,0 +1,74 @@
+name: Publish v2.0.0 existing artifacts
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: publish-v2.0.0-existing
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'soliloquies/talk-desktop-rs' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: soliloquies/talk-desktop-rs
+    steps:
+      - name: Verify provenance and publish without building
+        shell: bash
+        run: |
+          set -euo pipefail
+          run=52184826014
+          head=44f635eb83bfb6b8c406466a86aadd1322782d31
+          target=663e61bbcdea706c253f302e73da637b35966954
+          tag=v2.0.0
+          gh api "repos/$GH_REPO/actions/runs/$run" | jq -e --arg head "$head" '.head_sha == $head and .conclusion == "success" and .status == "completed"'
+          gh api "repos/$GH_REPO/commits/$target" | jq -e --arg head "$head" '.parents | any(.sha == $head)'
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace it."
+            exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing to replace it."
+            exit 1
+          fi
+          mkdir archives release
+          for id in 18006367374 18004769833; do
+            gh api "repos/$GH_REPO/actions/artifacts/$id" | jq -e --arg head "$head" --argjson run "$run" '.expired == false and .workflow_run.id == $run and .workflow_run.head_sha == $head'
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "archives/$id.zip"
+          done
+          printf '%s\n' 'e4bd60b0f547ba98e774e5226da52ef219f76e859db6e11b8a70e01947c319a9  archives/18006367374.zip' 'c201e13693e3e01ac3308b1d39c2da68f086ebe2147eeddc7d90f25f2d82709e  archives/18004769833.zip' | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          for artifact, suffix in [('18006367374', '.exe'), ('18004769833', '.dmg')]:
+              with ZipFile(f'archives/{artifact}.zip') as z:
+                  files = [p for p in z.infolist() if not p.is_dir() and p.filename.lower().endswith(suffix)]
+                  assert len(files) == 1, files
+                  name = Path(files[0].filename).name.replace(' ', '.')
+                  assert '2.0.0-alpha.7' in name, name
+                  (Path('release') / name).write_bytes(z.read(files[0]))
+          PY
+          (cd release && sha256sum -- *.exe *.dmg > SHA256SUMS.txt)
+          cat > notes.md <<'EOF'
+          ## Talk Desktop RS v2.0.0 — Slate Aqua
+
+          - Full-height split-color desktop layout, including the macOS title-bar area.
+          - Refined light and dark themes, wallpapers, conversation views and interaction surfaces.
+          - Removed active Push probing from diagnostics.
+          - Reuses the original Windows x64 NSIS and macOS ARM64 DMG installers from successful Actions run #58. UI checks, platform build and startup smoke checks passed.
+
+          **Version note:** This is the stable GitHub release designation v2.0.0. The installers are deliberately unchanged and report **2.0.0-alpha.7** internally. No rebuild, binary patch, or repackaging was performed. In-app version-based update behavior may continue to use the internal version.
+
+          Build provenance: https://github.com/soliloquies/talk-desktop-rs/actions/runs/52184826014
+          Tested source: 44f635eb83bfb6b8c406466a86aadd1322782d31
+          Merged source: 663e61bbcdea706c253f302e73da637b35966954
+
+          Verify installer integrity using SHA256SUMS.txt.
+          EOF
+          gh release create "$tag" release/* --target "$target" --draft --title "Talk Desktop RS v2.0.0 — Slate Aqua" --notes-file notes.md
+          gh release view "$tag" --json assets,isDraft | jq -e '.isDraft and (.assets | length == 3)'
+          gh release edit "$tag" --draft=false --prerelease=false --latest
+          gh release view "$tag" --json url,tagName,isDraft,isPrerelease,assets
