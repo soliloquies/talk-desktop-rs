@@ -143,11 +143,9 @@ dialog,#manageDialog,#calendarDialog{border-radius:var(--rs-window-radius)}
 /* One workspace chrome surface; keep the message canvas and control surfaces distinct. */
 :root{--rs-chrome:#f2f5f8;--rs-rail:var(--rs-chrome);--rail:var(--rs-chrome);--workspace-nav:var(--rs-chrome)}
 :root[data-theme=dark]{--rs-chrome:#1d2835;--rs-rail:var(--rs-chrome);--rail:var(--rs-chrome);--workspace-nav:var(--rs-chrome)}
-.rail,.sidebar,.workspaceTabs,.sideBottom,.sidebar footer,.threadHead,.infoPanel,.infoPanel header,.detailTabs,#composer,#macTitlebar{background:var(--rs-chrome)}
+.rail,.sidebar,.workspaceTabs,.sideBottom,.sidebar footer,.threadHead,.infoPanel,.infoPanel header,.detailTabs,#composer{background:var(--rs-chrome)}
 #composer{border-top:1px solid var(--workspace-border)}
 .composeInput{background:var(--panel)}
-#macTitlebar{height:30px;display:grid;place-items:center;border-bottom:1px solid var(--workspace-border);font-size:13px;font-weight:650;user-select:none;color:var(--ink)}
-#macTitlebar:not([hidden])+.app{height:calc(100% - 30px)}
 /* Native select keeps platform accessibility and keyboard/typeahead behavior. */
 #manageDialog select{appearance:none;-webkit-appearance:none;min-height:40px;padding:9px 38px 9px 13px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-weight:500;cursor:pointer;transition:border-color .15s,background .15s}
 #manageDialog select:hover{border-color:var(--primary);background:var(--workspace-hover)}

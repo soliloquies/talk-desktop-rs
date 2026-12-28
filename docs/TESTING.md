@@ -1,3 +1,11 @@
+# v2.0.0-alpha.7 full-height device acceptance
+
+- macOS: native traffic lights on the left, no full-width title strip; maximize/fullscreen, drag, collapse sidebar and keyboard focus. Windows: custom buttons, DPI 100/125/150%, minimize, maximize/restore, all eight resize directions, close-to-tray and native snap/keyboard behavior.
+- Chat, empty, Home, Archived, Settings and Calendar maintain independent full-height navigation/workspace surfaces. Verify no controls overlap or disappear at 760 × 480. Inspect menus, shared history, media viewer, event editor and account login.
+- Test each theme/preset, custom raster image, storage error, and wallpaper intensity; existing preferences survive upgrade. Light bubbles both white; dark both slate. Test message scroll with delayed thumbnails and reply/edit controls.
+- Open Diagnostics under both accounts with different ports. Verify actual server latency and last conversation-list refresh, independent Talk signaling status, account-switch safety and no /push/ws probes. Close Diagnostics and verify checks stop.
+- Browser mock tests do not establish native OS behavior or actual account health; require native manual acceptance before stable release.
+
 # Current scope: v1.5.1 and later
 
 - Verify no call preparation/camera/ICE panel. Incoming active call/meeting alerts, dismissal, and navigation to the correct account/chat still work without joining. Test muted calls, repeat calls and tray behavior on both OSes. Scheduled Calendar reminders are future work.

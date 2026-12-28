@@ -1,3 +1,18 @@
+## v2.0.0-alpha.7 — Slate Aqua full-height
+
+- Extend navigation and chat surfaces to the top of the main window. Keep macOS native traffic lights; use bounded Windows window controls and resize regions.
+- Empty chat canvas, explicit Home workspace, aligned Calendar and Settings surfaces, improved preset cards and local custom wallpaper.
+- Both dark and light messages use a consistent surface per theme; preserve scroll anchoring, media geometry and existing settings.
+- Remove diagnostic Push WSS probe, endpoint discovery and status card. Keep authenticated Nextcloud API latency, actual conversation list refresh time and independent Talk signaling state.
+
+## v2.0.0-alpha.6 — Wallpaper workspace
+
+- Separate left navigation chrome from a continuous right chat surface; header and composer tint follow the selected wallpaper in both themes.
+- Add three bundled, original line-art wallpaper presets: Meadow, Ocean and Orbit, with dark counterparts. Retain Plain and Subtle gradient and existing saved preferences.
+- Use white incoming/outgoing bubbles in light mode, dark slate/blue bubbles in dark mode; preserve bubble visibility setting, reply accents, image geometry and scroll anchoring.
+- Wallpaper selection uses the existing appearance setting and live preview, with no network dependency.
+- Diagnostics uses the selected account’s HTTPS origin and custom port as WSS at /push/ws; independently checks API and WSS reachability and displays the exact endpoint. No device registration or push credentials.
+
 ## v2.0.0-alpha.5 — Light theme and macOS menu bar refinement
 
 - Blend reply quotations into incoming/outgoing bubbles rather than a bright white card; soften the light chat canvas while retaining the midnight dark palette.
