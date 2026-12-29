@@ -1,6 +1,6 @@
 [package]
 name = "talk-desktop-rs"
-version = "2.0.0-alpha.7"
+version = "2.0.1"
 edition = "2021"
 
 [build-dependencies]

@@ -1,3 +1,9 @@
+## v2.0.1 — Slate Aqua icon maintenance
+
+- Generate the Windows multi-resolution application, installer and uninstaller ICO from the same Tauri-rendered artwork used by macOS. Preserve the original app design and separate platform tray/unread indicators.
+- Set package, Rust and Tauri versions to the stable 2.0.1; publish a new versioned release rather than relabeling alpha installers.
+- Retain Windows x64 NSIS and macOS ARM64 DMG only, both native startup gates and installer checksum verification. Upgrade smoke uses the actual previous stable release. Real-device visual and server acceptance remain separate.
+
 ## v2.0.0-alpha.7 — Slate Aqua full-height
 
 - Extend navigation and chat surfaces to the top of the main window. Keep macOS native traffic lights; use bounded Windows window controls and resize regions.
