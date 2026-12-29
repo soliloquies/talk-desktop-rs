@@ -6,11 +6,11 @@ $install = Join-Path $env:RUNNER_TEMP 'TalkRS-startup-test'
 $baseline = Join-Path $env:RUNNER_TEMP 'TalkRS-baseline'
 New-Item -ItemType Directory -Path $baseline -Force | Out-Null
 # Use a known published NSIS package rather than rebuilding old code with new dependencies.
-$oldExe = 'Talk.Desktop.RS_2.0.0-alpha.7_x64-setup.exe'
+$oldExe = 'Talk.Desktop.RS_2.0.1_x64-setup.exe'
 # GitHub normalizes spaces in the public asset name. Pin the published asset digest
 # from the published GitHub asset digest.
-$oldSha256 = '1e23d6134759ae24d7e31d368fc88a4dbdc4738a90575b38adc1038ac10db594'
-gh release download v2.0.0 --repo soliloquies/talk-desktop-rs --dir $baseline --pattern $oldExe
+$oldSha256 = 'c478c9766699b37297b409769d46b45bf8b631c08818f588373cdb86cfb2f7b9'
+gh release download v2.0.1 --repo soliloquies/talk-desktop-rs --dir $baseline --pattern $oldExe
 if ($LASTEXITCODE -ne 0) { throw 'Could not download baseline release' }
 if ((Get-FileHash (Join-Path $baseline $oldExe) -Algorithm SHA256).Hash -ne $oldSha256) { throw 'Baseline installer checksum mismatch' }
 function Invoke-Setup([string]$Path, [switch]$Fresh, [switch]$ExpectFailure) {
@@ -85,7 +85,8 @@ try {
         Start-Sleep -Seconds 1
     }
     if (-not $ready) { throw 'Installed main window / native frontend readiness not observed' }
-    Write-Host 'Upgraded NSIS application startup passed'
+    & "$PSScriptRoot/windows-window-icon-smoke.ps1" -WindowHandle $app.MainWindowHandle -ReferenceIcon (Join-Path (Get-Location) 'src-tauri/icons/icon.ico') -InstalledExe $exe
+    Write-Host 'Upgraded NSIS application startup and window icon check passed'
 }
 finally {
     if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }

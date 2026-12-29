@@ -203,9 +203,42 @@ fn tray_icon(unread:bool)->tauri::image::Image<'static>{
  let bytes:&'static [u8]=if unread{include_bytes!("../tray/unread@2x.png")}else{include_bytes!("../tray/idle@2x.png")};
  tauri::image::Image::from_bytes(bytes).unwrap_or_else(|_|tray_image(unread,true))
 }
-#[cfg(not(target_os="macos"))]
+// The runtime window and Windows notification-area icon use the same
+// original raster artwork as the macOS ICNS and Windows executable ICO.
+// Compile-time decoding prevents a silently substituted default icon.
+#[cfg(target_os="windows")]
+pub(crate) fn windows_app_icon()->tauri::image::Image<'static>{
+ tauri::include_image!("icons/128x128@2x.png")
+}
+#[cfg(target_os="windows")]
+fn windows_tray_base()->tauri::image::Image<'static>{
+ tauri::include_image!("icons/32x32.png")
+}
+#[cfg(target_os="windows")]
 fn tray_icon(unread:bool)->tauri::image::Image<'static>{
- // Use the same newly designed silhouette on Windows, with a separate colored unread dot.
+ let base=windows_tray_base();
+ if !unread{return base;}
+ // Source-over alpha composite an independent unread dot in the bottom-right.
+ let dot=red_dot(12);
+ let mut rgba=base.rgba().to_vec();
+ for y in 0..12usize{for x in 0..12usize{
+  let dst=((20+y)*32+20+x)*4;
+  let src=(y*12+x)*4;
+  let s=&dot.rgba()[src..src+4];
+  let sa=s[3] as u32;
+  if sa==0{continue;}
+  let da=rgba[dst+3] as u32;
+  let a=sa*255+da*(255-sa);
+  for c in 0..3{
+   let numerator=s[c] as u32*sa*255+rgba[dst+c] as u32*da*(255-sa);
+   rgba[dst+c]=((numerator+a/2)/a) as u8;
+  }
+  rgba[dst+3]=((a+127)/255) as u8;
+ }}
+ tauri::image::Image::new_owned(rgba,32,32)
+}
+#[cfg(not(any(target_os="macos",target_os="windows")))]
+fn tray_icon(unread:bool)->tauri::image::Image<'static>{
  tray_image(unread,false)
 }
 fn update_badges(app:&tauri::AppHandle,force:bool){
@@ -302,6 +335,19 @@ mod tests{
    let center=(25*32+25)*4;assert_eq!(unread.rgba()[center+3],255);
    if !mono{assert_eq!(&unread.rgba()[center..center+4],&[220,38,58,255]);}
   }
+ }
+ #[cfg(target_os="windows")]
+ #[test]fn windows_tray_uses_shared_artwork_and_preserves_unread(){
+  let main=windows_app_icon();let base=windows_tray_base();
+  let idle=tray_icon(false);let unread=tray_icon(true);
+  assert_eq!((main.width(),main.height()),(256,256));
+  assert_eq!((idle.width(),idle.height()),(32,32));
+  assert_eq!(idle.rgba(),base.rgba());
+  assert_eq!(&idle.rgba()[..4],&[0,0,0,0]);
+  for y in 0..32usize{for x in 0..32usize{
+   if x<20||y<20{let p=(y*32+x)*4;assert_eq!(&idle.rgba()[p..p+4],&unread.rgba()[p..p+4]);}
+  }}
+  let p=(26*32+26)*4;assert_eq!(&unread.rgba()[p..p+4],&[220,38,58,255]);
  }
  #[cfg(target_os="macos")]
  #[test]fn native_template_assets_decode_and_preserve_alpha(){

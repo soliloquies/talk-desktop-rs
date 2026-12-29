@@ -1,3 +1,9 @@
+## v2.0.2 — Windows runtime icon correction
+
+- Explicitly set the main live Windows window icon and icons of auxiliary workspace and image viewer windows to the same shared Tauri-rendered artwork as macOS and the Windows ICO. Keep the application/installer/uninstaller icon unchanged.
+- Use the same shared icon for the Windows notification area, preserving the red unread marker and separate taskbar unread overlay. Keep the macOS Dock and monochrome menu-bar templates unchanged.
+- Add a real installed-window icon smoke gate and native tray raster tests. Test upgrades from the actual v2.0.1 release; real Windows 10/11 taskbar, Explorer and notification-area visual acceptance remains required.
+
 ## v2.0.1 — Slate Aqua icon maintenance
 
 - Generate the Windows multi-resolution application, installer and uninstaller ICO from the same Tauri-rendered artwork used by macOS. Preserve the original app design and separate platform tray/unread indicators.

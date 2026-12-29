@@ -229,7 +229,8 @@ async fn open_workspace(window:tauri::WebviewWindow,core:State<'_,Core>,id:Strin
     #[cfg(target_os="macos")]
     let builder=builder.data_store_identifier(*profile.as_bytes());
     #[cfg(target_os="windows")]
-    let builder=builder.data_directory(core.directory.join("web-workspaces").join(profile.to_string()));
+    let builder=builder.data_directory(core.directory.join("web-workspaces").join(profile.to_string()))
+      .icon(desktop::windows_app_icon()).map_err(|_|"Could not set workspace icon")?;
     builder.build().map_err(|_|"Could not open workspace; use the system browser")?;
     Ok(())
 }
@@ -586,7 +587,13 @@ fn main(){
     let result=builder.on_window_event(desktop::window_event).setup(|app|{
       startup::record("setup-start");
       #[cfg(target_os="windows")]
-      prefer_rounded_main_window(app.handle());
+      {
+        // Config/PE icons alone do not guarantee the live HWND taskbar icon.
+        let window=app.get_webview_window("main").ok_or_else(||std::io::Error::new(std::io::ErrorKind::NotFound,"Main window unavailable"))?;
+        window.set_icon(desktop::windows_app_icon())?;
+        prefer_rounded_main_window(app.handle());
+        startup::record("windows-window-icon-set");
+      }
       let directory=app.path().app_data_dir()?;
       startup::record("account-load");
       let accounts=match fs::read(directory.join("accounts.json")){

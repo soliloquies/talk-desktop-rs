@@ -22,10 +22,14 @@ pub async fn open_image_window(window:tauri::WebviewWindow,core:State<'_,Core>,i
     let label=format!("image-{}",Uuid::new_v4());
     let app=window.app_handle();let state=app.state::<Views>();
     {let mut all=state.0.lock().map_err(|_|"Viewer unavailable")?;if all.len()>=8{return Err("Close an image window before opening more".into());}all.insert(label.clone(),View{id,file_id,name:name.clone()});}
-    let result=tauri::WebviewWindowBuilder::new(app,&label,tauri::WebviewUrl::App("viewer.html".into()))
+    let builder=tauri::WebviewWindowBuilder::new(app,&label,tauri::WebviewUrl::App("viewer.html".into()))
        .title(format!("{} — Talk RS",name)).inner_size(950.,720.).min_inner_size(380.,300.)
        .on_navigation(|u|(u.scheme()=="tauri"&&u.host_str()==Some("localhost"))||(u.scheme()=="http"&&u.host_str()==Some("tauri.localhost")))
-       .on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny).build();
+       .on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny);
+    #[cfg(target_os="windows")]
+    let result=builder.icon(crate::desktop::windows_app_icon()).and_then(|builder|builder.build());
+    #[cfg(not(target_os="windows"))]
+    let result=builder.build();
     match result{Ok(w)=>{let app=app.clone();w.on_window_event(move |event|{if matches!(event,tauri::WindowEvent::Destroyed){if let Ok(mut views)=app.state::<Views>().0.lock(){views.remove(&label);}}});Ok(())},
       Err(_)=>{if let Ok(mut views)=state.0.lock(){views.remove(&label);}Err("Could not open image window".into())}}
 }
