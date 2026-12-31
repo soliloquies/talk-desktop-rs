@@ -23,7 +23,9 @@ function Invoke-Setup([string]$Path, [switch]$Fresh, [switch]$ExpectFailure) {
         if ($setup.ExitCode -eq 0) { throw 'Running-app upgrade should refuse to overwrite' }
     } elseif ($setup.ExitCode -ne 0) { throw "NSIS exit code $($setup.ExitCode)" }
 }
-# Compare the actual embedded PE resources (not just the source ICO).
+# Verify exact decoded primary PE icon pixels, then exercise Windows Shell extraction.
+# Compare the same extraction API on the original ICO rather than scaling a PNG
+# with an unrelated resampler (especially inaccurate at 16px).
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System;
@@ -35,16 +37,26 @@ public static class TalkShellIcon {
 }
 "@
 function Assert-EmbeddedIcon([string]$Path) {
+    $canonical = (Resolve-Path 'src-tauri/icons/icon.ico').Path
+    node scripts/verify-windows-icon.cjs "$Path" "$canonical"
+    if ($LASTEXITCODE -ne 0) { throw "Embedded primary PE icon verification failed: $Path" }
     $large = [IntPtr]::Zero; $small = [IntPtr]::Zero
-    if ([TalkShellIcon]::ExtractIconEx($Path, 0, [ref]$large, [ref]$small, 1) -lt 1 -or $large -eq [IntPtr]::Zero) { throw "No embedded icon: $Path" }
-    $reference = [System.Drawing.Bitmap]::new((Resolve-Path 'src-tauri/icons/128x128@2x.png').Path)
+    $refLarge = [IntPtr]::Zero; $refSmall = [IntPtr]::Zero
     try {
-        foreach ($handle in @($large, $small)) {
+        if ([TalkShellIcon]::ExtractIconEx($Path, 0, [ref]$large, [ref]$small, 1) -lt 1) { throw "No embedded icon: $Path" }
+        if ([TalkShellIcon]::ExtractIconEx($canonical, 0, [ref]$refLarge, [ref]$refSmall, 1) -lt 1) { throw "Cannot extract canonical ICO" }
+        $actualHandles = @($large, $small)
+        $referenceHandles = @($refLarge, $refSmall)
+        for ($i=0; $i -lt 2; $i++) {
+            $handle = $actualHandles[$i]
+            $refHandle = $referenceHandles[$i]
+            if ($refHandle -eq [IntPtr]::Zero) { throw "Missing canonical shell icon" }
             if ($handle -eq [IntPtr]::Zero) { throw "Missing large/small icon: $Path" }
             $icon = [System.Drawing.Icon]::FromHandle($handle)
             $actual = $icon.ToBitmap()
-            $expected = [System.Drawing.Bitmap]::new($reference, $actual.Width, $actual.Height)
+            $expected = [System.Drawing.Icon]::FromHandle($refHandle).ToBitmap()
             try {
+                if ($actual.Width -ne $expected.Width -or $actual.Height -ne $expected.Height) { throw "Shell icon dimensions differ: $Path" }
                 $errorSum = 0.0
                 for ($y=0; $y -lt $actual.Height; $y++) {
                     for ($x=0; $x -lt $actual.Width; $x++) {
@@ -57,14 +69,15 @@ function Assert-EmbeddedIcon([string]$Path) {
                     }
                 }
                 $mean=$errorSum/($actual.Width*$actual.Height*4)
-                if ($mean -gt 22) { throw "Embedded icon differs from canonical artwork: $Path ($mean)" }
+                if ($mean -gt 8) { throw "Embedded icon differs from canonical artwork: $Path ($mean)" }
                 Write-Host "Embedded icon verified: $Path ($($actual.Width)x$($actual.Height), mean error $mean)"
             } finally { $expected.Dispose(); $actual.Dispose(); $icon.Dispose() }
         }
     } finally {
-        $reference.Dispose()
         if ($large -ne [IntPtr]::Zero) { [void][TalkShellIcon]::DestroyIcon($large) }
         if ($small -ne [IntPtr]::Zero) { [void][TalkShellIcon]::DestroyIcon($small) }
+        if ($refLarge -ne [IntPtr]::Zero) { [void][TalkShellIcon]::DestroyIcon($refLarge) }
+        if ($refSmall -ne [IntPtr]::Zero) { [void][TalkShellIcon]::DestroyIcon($refSmall) }
     }
 }
 Assert-EmbeddedIcon $installer[0].FullName
