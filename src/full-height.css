@@ -46,25 +46,32 @@
 :root[data-platform=mac] #manageDialog>.dialogTitle{padding-top:36px}
 :root[data-custom-frame=true] #manageDialog .settingsContent{padding-top:40px}
 :root[data-custom-frame=true] #manageDialog .windowControlSlot{left:clamp(174px,24vw,260px)}
-/* Calendar is a page with its own left controls and an unobstructed right workspace. */
-#calendarDialog{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none;padding:0;background:var(--work-surface);overflow:hidden}
-#calendarDialog[open]{display:grid;grid-template-columns:clamp(170px,22vw,240px) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+/* Calendar uses compact, independent navigation with an unbroken desktop workspace. */
+#calendarDialog{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none;padding:0;background:var(--work-surface);overflow:hidden;--cal-sidebar:clamp(210px,23vw,256px)}
+#calendarDialog[open]{display:grid;grid-template-columns:var(--cal-sidebar) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
 #calendarDialog::backdrop{background:transparent}
-#calendarDialog>.dialogTitle{grid-column:1;grid-row:1;background:var(--nav-surface);padding:14px 12px;gap:6px;border-right:1px solid var(--line)}
-#calendarDialog>.dialogTitle>div{min-width:0}
-#calendarDialog .calToolbar{grid-column:1;grid-row:2/4;align-content:start;align-items:center;margin:0;overflow:auto;padding:14px 12px;background:var(--nav-surface);border-right:1px solid var(--line);gap:8px}
-#calendarDialog .calToolbar #calChoice,#calendarDialog .calToolbar .calZoneLabel{width:100%;min-width:0;max-width:none}
-#calendarDialog .calZoneLabel{display:grid;gap:4px;margin:0}
-#calendarDialog .calZoneLabel select{max-width:none}
-#calendarDialog .calToolbar #calMonth{font-size:15px;min-width:0;flex:1;text-align:center;margin:0}
-#calendarDialog .calToolbar #calNew{width:100%}
-#calendarDialog #calStatus{grid-column:2;grid-row:1;margin:16px 18px 0;min-width:0}
-#calendarDialog .calLayout{grid-column:2;grid-row:2/4;min-width:0;min-height:0;overflow:auto;padding:12px 18px 20px;grid-template-columns:minmax(230px,1.1fr) minmax(200px,.9fr);gap:14px;align-content:start}
+#calendarDialog>.dialogTitle{grid-column:1;grid-row:1;background:var(--nav-surface);padding:14px 14px 10px;gap:8px;border-right:1px solid var(--line);align-items:flex-start}
+#calendarDialog>.dialogTitle>div{min-width:0;flex:1}
+#calendarDialog .calAccount{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:5px}
+#calendarDialog .calToolbar{grid-column:1;grid-row:2;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;align-items:stretch;margin:0;overflow:auto;padding:10px 14px 16px;background:var(--nav-surface);border-right:1px solid var(--line);gap:12px}
+#calendarDialog .calFilterLabel{display:grid;gap:5px;margin:0;color:var(--muted);font-size:12px;font-weight:600;min-width:0}
+#calendarDialog .selectField{position:relative;display:block;min-width:0}
+#calendarDialog .selectField::after{content:"";position:absolute;right:14px;top:calc(50% - 5px);width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);pointer-events:none}
+#calendarDialog .calToolbar select{appearance:none;-webkit-appearance:none;height:38px;min-width:0;max-width:none;width:100%;padding:7px 32px 7px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font-size:13px;cursor:pointer}
+#calendarDialog .calToolbar select:hover{border-color:var(--primary)}
+#calendarDialog .calMonthNav{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;align-items:center;gap:3px}
+#calendarDialog .calMonthNav .iconButton{width:32px;height:34px;padding:0}
+#calendarDialog .calToolbar #calMonth{font-size:13px;min-width:0;text-align:center;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:650}
+#calendarDialog .calQuickActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#calendarDialog .calQuickActions button,#calendarDialog #calNew{min-height:38px;padding:7px 8px}
+#calendarDialog #calStatus{grid-column:2;grid-row:1;margin:16px 18px 0;min-width:0;align-self:start;min-height:20px}
+#calendarDialog .calLayout{grid-column:2;grid-row:2;min-width:0;min-height:0;overflow:auto;padding:12px 18px 20px;grid-template-columns:minmax(230px,1.1fr) minmax(200px,.9fr);gap:14px;align-content:start}
 #calendarDialog .calGrid,#calendarDialog .calAgendaPane{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:10px}
 #calendarDialog .calAgendaPane{max-height:none}
 :root[data-platform=mac] #calendarDialog>.dialogTitle{padding-top:36px}
+:root[data-platform=mac] #calendarDialog #calStatus{margin-top:36px}
 :root[data-custom-frame=true] #calendarDialog #calStatus{margin-top:40px}
-:root[data-custom-frame=true] #calendarDialog .windowControlSlot{left:clamp(170px,22vw,240px)}
+:root[data-custom-frame=true] #calendarDialog .windowControlSlot{left:var(--cal-sidebar)}
 @media(max-width:850px){#calendarDialog .calLayout{grid-template-columns:minmax(0,1fr)}#calendarDialog .calAgendaPane{overflow:visible}}
 /* Preset tiles and shared appearance preview. */
 .wallpaperChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
@@ -116,7 +123,7 @@
 dialog:not(#manageDialog):not(#calendarDialog) input,dialog:not(#manageDialog):not(#calendarDialog) select{border-radius:10px}
 #calendarDialog #calStatus{align-self:start}
 #calendarDialog .calToolbar #calPrev,#calendarDialog .calToolbar #calNext{flex:none}
-#calendarDialog .calToolbar #calMonth{font-size:14px}
+
 :root[data-custom-frame=true] .app .rail{padding-top:31px}
 :root[data-custom-frame=true] .app .sidebarTitleSpace{height:26px}
 

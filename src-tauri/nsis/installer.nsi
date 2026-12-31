@@ -586,6 +586,10 @@ Section Install
     Call CreateOrUpdateDesktopShortcut
   ${EndIf}
 
+  ; RS: refresh Explorer's icon/association cache after in-place upgrades.
+  ; Do not touch the user's existing pinned shortcuts or delete the cache.
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+
   !ifmacrodef NSIS_HOOK_POSTINSTALL
     !insertmacro NSIS_HOOK_POSTINSTALL
   !endif

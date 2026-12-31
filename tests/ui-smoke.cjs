@@ -301,6 +301,33 @@ const {version}=require('../package.json');
  await page.locator('#calZone').selectOption('Asia/Shanghai');
  const calBounds=await page.locator('#calendarDialog').evaluate(el=>{const a=el.getBoundingClientRect(),left=el.querySelector('.calToolbar').getBoundingClientRect(),right=el.querySelector('.calLayout').getBoundingClientRect();return {top:a.top,bottom:a.bottom,left:left.right,right:right.left};});assert.equal(calBounds.top,0);assert.equal(calBounds.bottom,page.viewportSize().height);assert.ok(Math.abs(calBounds.left-calBounds.right)<1);
  await page.locator('#calendarDialog').screenshot({path:'ui-preview/calendar-month.png'});
+ // Regression: native WebKit selects used to collapse, long account ports wrapped,
+ // and Today shared a flex row with month navigation. Exercise minimum width and themes.
+ const originalPlatform=await page.locator('html').getAttribute('data-platform');
+ const originalTheme=await page.locator('html').getAttribute('data-theme');
+ const originalViewport=page.viewportSize();
+ await page.locator('html').evaluate(el=>el.dataset.platform='mac');
+ for(const [width,height,theme] of [[1120,720,'light'],[760,480,'dark']]){
+   await page.setViewportSize({width,height});
+   await page.locator('html').evaluate((el,t)=>el.dataset.theme=t,theme);
+   const layout=await page.locator('#calendarDialog').evaluate(el=>{
+     const rect=s=>{const r=el.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,w:r.width,h:r.height};};
+     const account=el.querySelector('#calAccount'), month=el.querySelector('#calMonth');
+     return {account:rect('#calAccount'),accountLine:parseFloat(getComputedStyle(account).lineHeight)||16,
+       choice:rect('#calChoice'),zone:rect('#calZone'),prev:rect('#calPrev'),month:rect('#calMonth'),next:rect('#calNext'),
+       today:rect('#calToday'),refresh:rect('#calRefresh'),create:rect('#calNew'),sidebar:rect('.calToolbar'),
+       appearance:getComputedStyle(el.querySelector('#calChoice')).appearance,monthWhiteSpace:getComputedStyle(month).whiteSpace};
+   });
+   assert.ok(layout.account.h<=layout.accountLine+2,JSON.stringify(layout));
+   assert.ok(layout.choice.h>=36&&layout.zone.h>=36&&layout.appearance==='none',JSON.stringify(layout));
+   assert.ok(layout.prev.right<=layout.month.x&&layout.month.right<=layout.next.x&&layout.monthWhiteSpace==='nowrap',JSON.stringify(layout));
+   assert.ok(layout.today.y>=layout.next.bottom&&layout.today.y===layout.refresh.y&&Math.abs(layout.today.w-layout.refresh.w)<=1,JSON.stringify(layout));
+   assert.ok(layout.create.right<layout.sidebar.right);
+   await page.locator('#calendarDialog').screenshot({path:'ui-preview/calendar-mac-'+theme+'.png'});
+ }
+ await page.setViewportSize(originalViewport);
+ await page.locator('html').evaluate((el,{platform,theme})=>{el.dataset.platform=platform;el.dataset.theme=theme;},{platform:originalPlatform,theme:originalTheme});
+
  await page.locator('#calAgenda').getByRole('button',{name:/Test calendar event/}).click();
  await page.getByText('Event notes',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Edit event',exact:true}).click();

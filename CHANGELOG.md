@@ -1,3 +1,10 @@
+## v2.0.2 — Unified desktop branding and Calendar layout
+
+- Restore the blue single-bubble Modern Blue artwork across Windows application/installer/shortcut icons and macOS Dock; generate Windows tray and macOS monochrome menu-bar assets from the same art, retaining unread indicators.
+- Explicitly set the Windows main window icon and notify Explorer after an upgrade. Add packaged icon checks for the Windows installer, installed executable and uninstaller, and macOS ICNS.
+- Rebuild Calendar navigation with aligned rounded selectors, a compact account label, independent month navigation and equal Today/Refresh controls; preserve native traffic-light spacing and responsive workspaces across themes.
+- Preserve installation identity and account data. Native smoke and actual-device visual acceptance are required before release.
+
 ## v2.0.1 — Slate Aqua icon maintenance
 
 - Generate the Windows multi-resolution application, installer and uninstaller ICO from the same Tauri-rendered artwork used by macOS. Preserve the original app design and separate platform tray/unread indicators.
