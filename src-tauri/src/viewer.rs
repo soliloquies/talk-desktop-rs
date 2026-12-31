@@ -33,7 +33,7 @@ async fn open_window(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,f
        .title(format!("{} — Talk RS",name)).inner_size(950.,720.).min_inner_size(380.,300.)
        .on_navigation(|u|(u.scheme()=="tauri"&&u.host_str()==Some("localhost"))||(u.scheme()=="http"&&u.host_str()==Some("tauri.localhost")))
        .on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny).build();
-    match result{Ok(w)=>{let app=app.clone();w.on_window_event(move |event|{if matches!(event,tauri::WindowEvent::Destroyed){if let Ok(mut views)=app.state::<Views>().0.lock(){views.remove(&label);}}});Ok(())},
+    match result{Ok(w)=>{let app=app.clone();w.on_window_event(move |event|{if matches!(event,tauri::WindowEvent::Destroyed){media_stream::revoke_window(&app,&label);if let Ok(mut views)=app.state::<Views>().0.lock(){views.remove(&label);}}});Ok(())},
       Err(_)=>{if let Ok(mut views)=state.0.lock(){views.remove(&label);}Err("Could not open media window".into())}}
 }
 #[tauri::command]
@@ -49,12 +49,29 @@ pub async fn viewer_image(window:tauri::WebviewWindow,core:State<'_,Core>,origin
     raster_data(response,2*1024*1024).await
 }
 #[tauri::command]
+pub async fn viewer_video_stream(window:tauri::WebviewWindow,core:State<'_,Core>)->Res<media_stream::Ticket>{
+    let v=view(&window)?;
+    if !v.video{return Err("Wrong viewer type".into());}
+    let ticket=media_stream::issue(&window,&core,&v.id,v.file_id).await?;
+    if view(&window).is_err(){media_stream::revoke_window(window.app_handle(),window.label());return Err("Viewer expired".into());}
+    Ok(ticket)
+}
+#[tauri::command]
 pub async fn viewer_video(window:tauri::WebviewWindow,core:State<'_,Core>,compatible:bool)->Res<String>{
     let v=view(&window)?;
     if !v.video{return Err("Wrong viewer type".into());}
-    let data=video::load(&core,&v.id,v.file_id,compatible).await?;
+    if !compatible{return Err("Use the streaming player for the original video".into());}
+    let data=video::load(&core,&v.id,v.file_id,true).await?;
     view(&window)?;
     Ok(data)
+}
+#[tauri::command]
+pub async fn viewer_system_video(window:tauri::WebviewWindow,core:State<'_,Core>)->Res<()>{
+    let v=view(&window)?;
+    if !v.video{return Err("Wrong viewer type".into());}
+    let path=video::save_for_system_player(&window,&core,&v.id,v.file_id).await?;
+    if view(&window).is_err(){let _=fs::remove_file(path);return Err("Viewer expired".into());}
+    video::open_saved(&path)
 }
 #[tauri::command]
 pub fn viewer_file(window:tauri::WebviewWindow,core:State<'_,Core>)->Res<()>{

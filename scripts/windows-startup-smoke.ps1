@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 $bundle = 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis'
 $installer = @(Get-ChildItem $bundle -Filter '*-setup.exe' -File)
 if ($installer.Count -ne 1) { throw "Expected exactly one NSIS installer" }
+if ($installer[0].Length -gt 8MB) { throw "Core installer exceeds 8 MiB budget" }
 $install = Join-Path $env:RUNNER_TEMP 'TalkRS-startup-test'
 $baseline = Join-Path $env:RUNNER_TEMP 'TalkRS-baseline'
 New-Item -ItemType Directory -Path $baseline -Force | Out-Null
@@ -88,8 +89,8 @@ if (-not (Test-Path -LiteralPath $cleanExe)) { throw 'Fresh install missing exec
 $uninstall = Join-Path $install 'uninstall.exe'
 Assert-EmbeddedIcon $cleanExe
 Assert-EmbeddedIcon $uninstall
-node scripts/check-video-codec.cjs (Join-Path $install "talk-ffmpeg.exe") (Join-Path $install "resources/codec")
-if ($LASTEXITCODE -ne 0) { throw "Installed bundled decoder smoke failed" }
+if (Test-Path (Join-Path $install "talk-ffmpeg.exe")) { throw "Core installer unexpectedly contains codec" }
+if (Test-Path (Join-Path $install "resources/codec")) { throw "Core installer unexpectedly contains codec sources" }
 $un = Start-Process -FilePath $uninstall -ArgumentList @('/S', "_?=$install") -PassThru
 if (-not $un.WaitForExit(180000) -or $un.ExitCode -ne 0) { throw 'Fresh install cleanup failed' }
 if (Test-Path -LiteralPath $install) { Remove-Item -LiteralPath $install -Recurse -Force }
@@ -122,7 +123,16 @@ try {
     $oldProcess.Refresh()
     if (-not $oldProcess.HasExited) { Stop-Process -Id $oldProcess.Id -Force; $oldProcess.WaitForExit() }
 }
+# Reproduce the unknown-version case using the pinned previous installer.
+$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Talk Desktop RS'
+if (-not (Test-Path $uninstallKey)) { throw "Baseline registry key missing" }
+Remove-ItemProperty -Path $uninstallKey -Name DisplayVersion
 Invoke-Setup $installer[0].FullName
+$installedVersion = (Get-ItemProperty -Path $uninstallKey -Name DisplayVersion).DisplayVersion
+if ($installedVersion -ne (Get-Content package.json -Raw | ConvertFrom-Json).version) { throw "Upgrade did not repair DisplayVersion" }
+$upgradedHash=(Get-FileHash $exe).Hash
+Invoke-Setup (Join-Path $baseline $oldExe) -ExpectFailure
+if ((Get-FileHash $exe).Hash -ne $upgradedHash) { throw "Downgrade changed executable" }
 foreach ($f in $files) { if ((Get-FileHash $f).Hash -ne $hashes[$f]) { throw "Upgrade changed fixture: $f" } }
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $readyPattern = '^' + [regex]::Escape($version) + ' ui-ready$'
@@ -131,8 +141,8 @@ $exe = Join-Path $install 'talk-desktop-rs.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw 'Installed executable is missing' }
 Assert-EmbeddedIcon $exe
 Assert-EmbeddedIcon (Join-Path $install 'uninstall.exe')
-node scripts/check-video-codec.cjs (Join-Path $install "talk-ffmpeg.exe") (Join-Path $install "resources/codec")
-if ($LASTEXITCODE -ne 0) { throw "Upgraded bundled decoder smoke failed" }
+if (Test-Path (Join-Path $install "talk-ffmpeg.exe")) { throw "Core installer unexpectedly contains codec" }
+if (Test-Path (Join-Path $install "resources/codec")) { throw "Core installer unexpectedly contains codec sources" }
 $app = Start-Process -FilePath $exe -PassThru
 $log = Join-Path ([System.IO.Path]::GetTempPath()) "TalkDesktopRS-startup-$($app.Id).log"
 try {

@@ -1,0 +1,29 @@
+.videoStage{isolation:isolate;border-radius:12px;outline:none;--video-accent:var(--workspace-accent,#90baff)}
+.videoStage:focus-visible{outline:2px solid var(--video-accent);outline-offset:2px}
+.videoStage [hidden]{display:none!important}
+.videoStage video{cursor:pointer}
+.videoStage .videoPlayGlyph{width:56px;height:56px;padding:0;background:#121a24b8;backdrop-filter:blur(12px);border:1px solid #ffffff38;box-sizing:border-box}
+.videoPlayGlyph svg{width:24px;height:24px;transform:translateX(1px)}
+.videoDuration{position:absolute;right:10px;bottom:10px;padding:3px 7px;border-radius:6px;background:#101820b8;color:white;font-size:11px;font-variant-numeric:tabular-nums}
+.videoStage .videoIcon{width:30px;height:30px;flex:0 0 30px;border:0;background:transparent;padding:5px;display:grid;place-items:center;border-radius:7px;color:#fff;cursor:pointer;box-sizing:border-box}
+.videoStage .videoIcon svg{width:19px;height:19px;display:block}
+.videoStage .videoIcon:hover,.videoStage .videoIcon:focus-visible{background:#ffffff25}
+.videoStage .videoMore{position:absolute;right:8px;top:8px;z-index:4;background:#111923af;backdrop-filter:blur(8px)}
+.videoMenu{position:absolute;z-index:5;right:8px;top:44px;max-width:calc(100% - 16px);padding:5px;border:1px solid #ffffff24;border-radius:10px;background:#202833f5;box-shadow:0 8px 24px #0006;display:grid;gap:2px;color:white}
+.videoStage .videoMenu button{font:inherit;font-size:12px;text-align:left;color:#fff;border:0;background:transparent;padding:8px 10px;border-radius:6px;white-space:normal}
+.videoStage .videoMenu button:hover,.videoStage .videoMenu button:focus-visible{background:#ffffff20}
+.videoControlBar{position:absolute;z-index:3;left:8px;right:8px;bottom:8px;padding:7px 9px 5px;border:1px solid #ffffff24;background:#101720d9;backdrop-filter:blur(12px);border-radius:10px;color:#fff;box-sizing:border-box;transition:opacity .16s}
+.videoControlRow{display:flex;align-items:center;gap:4px;min-width:0}
+.videoTime{font-variant-numeric:tabular-nums;font-size:11px;white-space:nowrap;flex:1;min-width:0}
+.videoStage .videoTimeline,.videoStage .videoVolume{appearance:none;-webkit-appearance:none;display:block;height:4px;min-height:0;box-shadow:none;padding:0;border:0;border-radius:4px;cursor:pointer;accent-color:var(--video-accent);background:#ffffff42;margin:6px 0}
+.videoStage .videoTimeline{width:100%;background:linear-gradient(to right,var(--video-accent) var(--video-progress,0%),#ffffff42 var(--video-progress,0%))}
+.videoStage .videoVolume{width:42px;flex:0 0 42px}
+.videoStage input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:10px;height:10px;border-radius:50%;background:#fff;border:0}
+.videoStage .videoSpeed{color:#fff;background:#202833;border:0;padding:3px 2px;border-radius:5px;font-size:11px;width:auto;max-width:44px;min-width:0}
+.videoHideControls .videoControlBar,.videoHideControls .videoMore{opacity:0;pointer-events:none}
+.videoStage:focus-within .videoControlBar,.videoStage:focus-within .videoMore{opacity:1;pointer-events:auto}
+.videoStage:fullscreen{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;border-radius:0;background:black}
+.videoStage:fullscreen .videoControlBar{left:5%;right:5%;bottom:24px}
+.videoStage{container-type:inline-size}
+@container (max-width:330px){.videoStage .videoVolume{display:none}.videoControlRow{gap:2px}.videoStage .videoIcon{width:26px;height:26px;flex-basis:26px}.videoControlBar{padding:5px;left:5px;right:5px;bottom:5px}.videoTime{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.videoControlBar{transition:none}}

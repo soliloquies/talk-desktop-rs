@@ -409,13 +409,44 @@ Function .onInit
       Abort
     ${EndIf}
     ReadRegStr $ExistingVersion SHCTX "${UNINSTKEY}" "DisplayVersion"
+    ; Recover a missing registry version from the existing executable's
+    ; fixed PE version resource, never from the name of the new installer.
+    ${If} $ExistingVersion == ""
+      ClearErrors
+      GetDLLVersion "$PreviousInstallDir\${MAINBINARYNAME}.exe" $R0 $R1
+      ${IfNot} ${Errors}
+        IntOp $R2 $R0 >> 16
+        IntOp $R2 $R2 & 0xFFFF
+        IntOp $R3 $R0 & 0xFFFF
+        IntOp $R4 $R1 >> 16
+        IntOp $R4 $R4 & 0xFFFF
+        IntOp $R5 $R1 & 0xFFFF
+        ${If} $R0 != 0
+        ${AndIf} $R5 == 0
+          StrCpy $ExistingVersion "$R2.$R3.$R4"
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    ${If} $ExistingVersion == ""
+      IfSilent rs_unknown_abort 0
+      MessageBox MB_ICONSTOP "Installed version is missing and cannot be recovered. Repair the previous installation first."
+      rs_unknown_abort:
+      SetErrorLevel 1
+      Abort
+    ${EndIf}
     nsis_tauri_utils::SemverCompare "${VERSION}" $ExistingVersion
     Pop $VersionCompareResult
-    ${If} $ExistingVersion == ""
-    ${OrIf} $VersionCompareResult == -1
+    ${If} $VersionCompareResult == -1
       IfSilent rs_version_abort 0
-      MessageBox MB_ICONSTOP "Cannot downgrade or upgrade an unknown installed version."
+      MessageBox MB_ICONSTOP "Cannot downgrade from $ExistingVersion to ${VERSION}. Use an equal or newer installer."
       rs_version_abort:
+      SetErrorLevel 1
+      Abort
+    ${ElseIf} $VersionCompareResult != 0
+    ${AndIf} $VersionCompareResult != 1
+      IfSilent rs_compare_abort 0
+      MessageBox MB_ICONSTOP "Cannot compare installed version $ExistingVersion with ${VERSION}."
+      rs_compare_abort:
       SetErrorLevel 1
       Abort
     ${EndIf}
@@ -426,6 +457,7 @@ Function .onInit
   ; Abort downgrades if they are disabled, in the modes that skip the reinstall page choice:
   ; silent, passive and update
   !if "${ALLOWDOWNGRADES}" == "false"
+  ${If} $RSInPlace != 1
   ${If} ${Silent}
   ${OrIf} $PassiveMode = 1
   ${OrIf} $UpdateMode = 1
@@ -447,6 +479,7 @@ Function .onInit
       ${EndIf}
       Abort
     ${EndIf}
+  ${EndIf}
   ${EndIf}
   !endif
 FunctionEnd

@@ -8,12 +8,49 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: desktop-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Reuse the accepted v2.0.6 artifacts only when the application tree is unchanged.
+  release-source:
+    runs-on: ubuntu-latest
+    outputs:
+      promote: ${{ steps.source.outputs.promote }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "promote=false" >> "$GITHUB_OUTPUT"
+          tested=c2a6dafd2c02153d2c7902ab53126ef6f392546a
+          if [[ "$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')" != "2.0.6" ]]; then
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor "$tested" HEAD || ! git diff --quiet "$tested" HEAD -- . ':(exclude)README.md' ':(exclude)CHANGELOG.md' ':(exclude)docs/HANDOFF-v2.0.6.md' ':(exclude).github/workflows/build.yml'; then
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52914136928" > /tmp/tested-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52914136928/jobs" > /tmp/tested-jobs.json
+          python3 - <<'PY'
+          import json
+          run = json.load(open('/tmp/tested-run.json'))
+          assert run['head_sha'] == 'c2a6dafd2c02153d2c7902ab53126ef6f392546a'
+          assert run['event'] == 'pull_request' and run['conclusion'] == 'success'
+          jobs = json.load(open('/tmp/tested-jobs.json'))['jobs']
+          for prefix in ('ui', 'build (macos-15,', 'build (windows-latest,'):
+              matches = [j for j in jobs if j['name'].startswith(prefix)]
+              assert len(matches) == 1 and matches[0]['conclusion'] == 'success', prefix
+          PY
+          echo "promote=true" >> "$GITHUB_OUTPUT"
   ui:
     runs-on: ubuntu-24.04
     steps:
@@ -37,7 +74,8 @@ jobs:
           path: ui-preview/*.png
           if-no-files-found: ignore
   build:
-    needs: ui
+    needs: [ui, release-source]
+    if: needs.release-source.outputs.promote != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -67,21 +105,6 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run check
       - run: npm run icons
-      - name: Prepare Windows codec compiler
-        if: matrix.label == 'windows-x64'
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          install: make curl tar xz mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-nasm
-      - name: Build Windows bundled offline codec
-        if: matrix.label == 'windows-x64'
-        shell: msys2 {0}
-        run: bash scripts/build-video-codec.sh "${{ matrix.target }}"
-      - name: Build macOS bundled offline codec
-        if: matrix.label == 'macos-arm64'
-        shell: bash
-        run: bash scripts/build-video-codec.sh "${{ matrix.target }}"
       - name: Locate or install FFmpeg for local compatibility fixture
         shell: bash
         run: |
@@ -98,9 +121,7 @@ jobs:
             ffmpeg_path=$(cygpath -w "$ffmpeg_path")
           fi
           echo "TALK_RS_FIXTURE_FFMPEG=$ffmpeg_path" >> "$GITHUB_ENV"
-          bundled="$(pwd)/src-tauri/binaries/talk-ffmpeg-${{ matrix.target }}"
-          if [[ "${{ matrix.label }}" == "windows-x64" ]]; then bundled="$(cygpath -w "$bundled.exe")"; fi
-          echo "TALK_RS_TEST_BUNDLED_FFMPEG=$bundled" >> "$GITHUB_ENV"
+          echo "TALK_RS_FFMPEG=$ffmpeg_path" >> "$GITHUB_ENV"
           echo "TALK_RS_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
       - name: Test Rust protocol helpers
         run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
@@ -124,15 +145,24 @@ jobs:
           path: src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.artifact }}
 
   publish:
-    needs: build
-    if: github.repository == 'soliloquies/talk-desktop-rs' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [ui, build, release-source]
+    if: ${{ always() && needs.ui.result == 'success' && needs.release-source.result == 'success' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.release-source.outputs.promote == 'true')) && github.repository == 'soliloquies/talk-desktop-rs' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        if: needs.release-source.outputs.promote != 'true'
         with:
+          path: binaries
+      - uses: actions/download-artifact@v4
+        if: needs.release-source.outputs.promote == 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52914136928
+          pattern: TalkDesktopRS-*
           path: binaries
       - name: Publish versioned release
         env:
@@ -163,7 +193,7 @@ jobs:
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag — Attachment Storage Fix" --latest --notes-file release-notes.md
           elif [[ "$tag" == "v1.9.3" ]]; then
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag — Chat Viewport and Editing Fix" --latest --notes-file release-notes.md
-          elif [[ "$tag" == "v2.0.3" || "$tag" == "v2.0.4" ]]; then
+          elif [[ "$tag" == "v2.0.3" || "$tag" == "v2.0.4" || "$tag" == "v2.0.5" ]]; then
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --latest=false --notes-file release-notes.md
           elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag" --latest --notes-file release-notes.md

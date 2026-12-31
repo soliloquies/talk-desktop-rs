@@ -303,27 +303,80 @@ const {version}=require('../package.json');
  await page.locator("#videoGeometryFixture").getByRole("button",{name:"Play video",exact:true}).click();
  await page.waitForFunction(()=>{const v=document.querySelector("#videoGeometryFixture video");return v&&v.readyState>=2&&v.videoWidth===96;});
  assert.deepEqual(await page.evaluate(()=>window.__videoFixtureCalls),[false,true]);
+ const geometryCard=page.locator("#videoGeometryFixture");
+ assert.equal(await geometryCard.locator("video").evaluate(v=>v.controls),false);
+ const stage=geometryCard.locator(".videoStage");
+ await stage.hover();
+ await geometryCard.locator(".videoControlBar").waitFor({state:"visible"});
+ assert.equal(await geometryCard.getByRole("slider",{name:"Playback position"}).isEnabled(),true);
+ await geometryCard.getByRole("combobox",{name:"Playback speed"}).selectOption("1.5");
+ assert.equal(await geometryCard.locator("video").evaluate(v=>v.playbackRate),1.5);
+ await geometryCard.getByRole("button",{name:"Mute",exact:true}).click();
+ assert.equal(await geometryCard.locator("video").evaluate(v=>v.muted),true);
+ await geometryCard.getByRole("button",{name:"Unmute",exact:true}).click();
+ await geometryCard.getByRole("button",{name:"Video options"}).click();
+ await geometryCard.getByRole("button",{name:"Compatible playback (optional codec)"}).waitFor();
+ await geometryCard.getByRole("button",{name:"Video options"}).click();
+ await geometryCard.screenshot({path:"ui-preview/video-controls.png"});
+
  await page.evaluate(()=>{window.RSVideo.stop();document.querySelector("#videoGeometryFixture").remove();});
- // An invalid native MOV must fall back exactly once, with scoped arguments.
- const videoViewer=await browser.newPage({viewport:{width:900,height:640}});
- videoViewer.on('pageerror',e=>errors.push(String(e)));
- await videoViewer.addInitScript(()=>{
-  window.__calls=[];window.__TAURI__={core:{invoke:async(cmd,args)=>{
-   window.__calls.push({cmd,args});
-   if(cmd==='viewer_info')return {name:'portrait.MOV',video:true};
-   if(cmd==='viewer_video'){
-    if(args.compatible)throw 'Local FFmpeg unavailable';
-    return 'data:video/quicktime;base64,AAAAAA==';
-   }
-   return {};
-  }}};
+ // A real local HTTP server provides original media via Range. The frontend
+ // must retain only a ticket and revoke it when the player is removed.
+ const http=require("node:http");
+ const bytes=Buffer.from(previewFixture.split(",")[1],"base64");
+ const requests=[];
+ const mediaServer=http.createServer((req,res)=>{
+  requests.push({url:req.url,range:req.headers.range});
+  const good=req.url.endsWith("a".repeat(32));
+  const payload=good?bytes:Buffer.from("invalid media");
+  const match=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||"");
+  const start=match?Number(match[1]):0,end=match&&match[2]?Math.min(Number(match[2]),payload.length-1):payload.length-1;
+  if(start>=payload.length){res.writeHead(416,{"Content-Range":"bytes */"+payload.length});res.end();return;}
+  const headers={"Content-Type":good?"video/webm":"video/quicktime","Accept-Ranges":"bytes","Content-Length":end-start+1,"Cache-Control":"no-store"};
+  if(match)headers["Content-Range"]="bytes "+start+"-"+end+"/"+payload.length;
+  res.writeHead(match?206:200,headers);res.end(req.method==="HEAD"?undefined:payload.subarray(start,end+1));
  });
- await videoViewer.goto(require('node:url').pathToFileURL(require('node:path').resolve('src/video-viewer.html')).href);
- await videoViewer.getByText('Local FFmpeg unavailable').waitFor();
- assert.deepEqual(await videoViewer.evaluate(()=>window.__calls.filter(x=>x.cmd==='viewer_video').map(x=>x.args)),[{compatible:false},{compatible:true}]);
- await videoViewer.getByRole('button',{name:'Open original in Nextcloud ↗'}).click();
- assert.ok(await videoViewer.evaluate(()=>window.__calls.some(x=>x.cmd==='viewer_file')));
- await videoViewer.close();
+ await new Promise(r=>mediaServer.listen(0,"127.0.0.1",r));
+ try{
+  const origin="http://127.0.0.1:"+mediaServer.address().port;
+  const token="a".repeat(32),streamUrl=origin+"/media/"+token;
+  await page.evaluate(({token,streamUrl})=>{
+   const card=document.createElement("div");card.id="streamFixture";card.className="attachmentCard videoAttachment";Object.assign(card.style,{position:"fixed",left:"30px",top:"70px",width:"480px",zIndex:"20000"});document.body.append(card);
+   window.__streamReleases=[];window.__streamLoads=[];
+   window.RSVideo.mount(card,{load:async compatible=>{window.__streamLoads.push(compatible);return {url:streamUrl,token};},release:t=>window.__streamReleases.push(t)});
+  },{token,streamUrl});
+  await page.locator("#streamFixture").getByRole("button",{name:"Play video",exact:true}).click();
+  await page.waitForFunction(()=>{const v=document.querySelector("#streamFixture video");return v&&v.readyState>=2;});
+  assert.equal(await page.locator("#streamFixture video").evaluate(v=>v.src),streamUrl);
+  assert.deepEqual(await page.evaluate(()=>window.__streamLoads),[false]);
+  assert.ok(requests.some(r=>r.url.endsWith(token)&&r.range?.startsWith("bytes=")));
+  await page.evaluate(()=>{window.RSVideo.stop();document.querySelector("#streamFixture").remove();});
+  assert.deepEqual(await page.evaluate(()=>window.__streamReleases),[token]);
+  // An invalid stream must fall back once, only the compatible path returns base64.
+  const videoViewer=await browser.newPage({viewport:{width:900,height:640}});
+  videoViewer.on('pageerror',e=>errors.push(String(e)));
+  await videoViewer.addInitScript(origin=>{
+   const token="b".repeat(32);
+   window.__calls=[];window.__TAURI__={core:{invoke:async(cmd,args)=>{
+    window.__calls.push({cmd,args});
+    if(cmd==='viewer_info')return {name:'portrait.MOV',video:true};
+    if(cmd==='viewer_video_stream')return {url:origin+"/media/"+token,token};
+    if(cmd==='viewer_video')throw 'Local FFmpeg unavailable';
+    return {};
+   }}};
+  },origin);
+  await videoViewer.goto(require('node:url').pathToFileURL(require('node:path').resolve('src/video-viewer.html')).href);
+  await videoViewer.getByText('Local FFmpeg unavailable').waitFor();
+  assert.equal(await videoViewer.evaluate(()=>window.__calls.filter(x=>x.cmd==='viewer_video_stream').length),1);
+  assert.deepEqual(await videoViewer.evaluate(()=>window.__calls.filter(x=>x.cmd==='viewer_video').map(x=>x.args)),[{compatible:true}]);
+  assert.equal(await videoViewer.evaluate(()=>window.__calls.filter(x=>x.cmd==='release_video_stream').length),1);
+  await videoViewer.getByRole('button',{name:'Video options'}).click();
+  await videoViewer.getByRole('button',{name:'Save and open in system player'}).click();
+  assert.ok(await videoViewer.evaluate(()=>window.__calls.some(x=>x.cmd==='viewer_system_video')));
+  await videoViewer.getByRole('button',{name:'Open original in Nextcloud ↗'}).click();
+  assert.ok(await videoViewer.evaluate(()=>window.__calls.some(x=>x.cmd==='viewer_file')));
+  await videoViewer.close();
+ }finally{mediaServer.closeAllConnections();await new Promise(r=>mediaServer.close(r));}
  page.on('dialog',dialog=>dialog.accept());
  await page.locator('#fullTalk').click();
  await page.getByRole('button',{name:/second ·/}).click();

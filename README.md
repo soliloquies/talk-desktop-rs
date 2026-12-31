@@ -2,7 +2,7 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v2.0.4 — bundled video compatibility and centered previews (Pre-release)** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [development handoff](docs/HANDOFF-v2.0.4.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v2.0.6 — Streaming attachments and installer recovery (Stable Release)** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [development handoff](docs/HANDOFF-v2.0.6.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Native account-scoped Nextcloud CalDAV calendar: month and daily agenda, details, new timed/all-day events and server VALARM reminders; safe conditional editing/deletion of supported RS-created events. Other/recurring/invitation events are read-only in this release.
@@ -50,6 +50,10 @@ Windows user acceptance: [v1.4.0 test checklist](docs/TEST-V1.4.0.md).
 
 
 
-### Video compatibility preview
+### Streaming attachment playback
 
-Play attached videos directly in chat, or use Open player for a separate window. The original is used first. When native decoding fails (including some iPhone HEVC MOVs), the app automatically tries its bundled offline FFmpeg/OpenH264 converter. No separate FFmpeg installation is needed for the distributed app. Compatible playback is also available manually. The native player uses local Blob URLs; no third-party upload takes place. Preview remains limited to 64 MiB and conversion to 180 seconds. Use Open original in Nextcloud for larger or unsupported files. See [codec source and license notices](docs/VIDEO-CODEC-NOTICES.md); building from source requires running scripts/build-video-codec.sh for the selected native target before Tauri compilation.
+Original media uses a temporary, random loopback capability URL on 127.0.0.1. Rust resolves the original by authenticated file ID and account-scoped WebDAV lookup, passes single HTTP Range requests through to Nextcloud and streams chunks with backpressure. Credentials and WebDAV paths are never sent to the browser. Media responses are not stored in a persistent app cache; the OS WebView manages temporary buffering. Sessions expire after 30 minutes idle or are revoked on stop/close/account removal. Seeking requires upstream Range support and a supported video container/codec. There is no fixed original-video byte limit.
+
+Use Video options → Save and open in system player to explicitly stream the validated original to Downloads and open the registered local player. Attachment downloads also stream directly to disk. The file stays in Downloads until removed; disk space and network interruptions remain practical limits. An interrupted download discards its partial file during orderly failure; a hard process kill can leave a .part file.
+
+The shared Slate controls use the OS WebView (WebView2 on Windows, WKWebView on macOS). On decode failure one bounded optional local conversion is attempted if a trusted FFmpeg is installed. Conversion remains limited to 64 MiB and 180 seconds, not a limit on original playback or download. No codec is bundled or automatically downloaded. Configure an absolute TALK_RS_FFMPEG executable path, or install a trusted build via a normal system package manager. See [codec notices](docs/VIDEO-CODEC-NOTICES.md). Direct AVFoundation/Media Foundation rendering is not yet implemented; real large-file/HDR and native device acceptance are pending.

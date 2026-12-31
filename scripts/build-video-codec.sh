@@ -38,7 +38,7 @@ case "$target" in
 esac
 # Local source-build test can run without nasm; published Windows uses nasm.
 if ! command -v nasm >/dev/null && [[ "$arch" == x86_64 ]]; then extra+=(USE_ASM=No); options+=(--disable-x86asm); fi
-make -C "$work/openh264-$ohver" -j"$jobs" OS="$build_os" ARCH="$arch" PREFIX="$prefix" STATIC_LDFLAGS="$staticlibs" "${extra[@]}" install-static
+make -C "$work/openh264-$ohver" -j"$jobs" OS="$build_os" ARCH="$arch" PREFIX="$prefix" STATIC_LDFLAGS="$staticlibs" ${extra[@]+"${extra[@]}"} install-static
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
 cd "$work/ffmpeg-$ffver"
 ./configure --disable-gpl --disable-nonfree --disable-autodetect --disable-network --disable-doc --disable-debug \

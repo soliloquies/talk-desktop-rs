@@ -1,6 +1,6 @@
 [package]
 name = "talk-desktop-rs"
-version = "2.0.4"
+version = "2.0.6"
 edition = "2021"
 
 [build-dependencies]
@@ -26,9 +26,10 @@ tauri-plugin-autostart = "2"
 tauri-plugin-global-shortcut = "2"
 aes-gcm = "0.10"
 zeroize = "1.8"
-tokio = { version = "1", features = ["time", "sync", "macros", "net"] }
+tokio = { version = "1", features = ["time", "sync", "macros", "net", "fs", "io-util"] }
 tokio-tungstenite = { version = "0.26", features = ["rustls-tls-native-roots"] }
 futures-util = "0.3"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6", features = ["apple-native"] }
