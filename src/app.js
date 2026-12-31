@@ -196,6 +196,7 @@ function renderAttachment(file,a){
    load:compatible=>invoke("video_file",{id:a,fileId:file.id,compatible}),
    alive:()=>current(c)&&card.isConnected,
    poster:()=>new Promise(resolve=>{const load=()=>previewImage(a,file).then(resolve);if(messageObserver){previewCallbacks.set(card,load);messageObserver.observe(card);}else load();}),
+   openSystem:()=>invoke("open_system_video",{id:a,fileId:file.id}).then(()=>{if(current(c))notice("Video saved in Downloads and opened in system player.");}),
    openWindow:()=>invoke("open_video_window",{id:a,fileId:file.id,name:file.name}).catch(e=>notice(fail(e)))
   });
  }

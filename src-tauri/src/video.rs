@@ -18,10 +18,9 @@ fn format(data:&[u8])->Res<(&'static str,&'static str)>{
 #[derive(Clone)]
 struct Converter{path:PathBuf,openh264:bool}
 fn converter()->Option<Converter>{
- // Tauri sidecar is installed beside the main executable on both platforms.
- // Never search the working directory or PATH for an executable.
- let bundled=std::env::current_exe().ok().and_then(|p|p.parent().map(|p|p.join(if cfg!(windows){"talk-ffmpeg.exe"}else{"talk-ffmpeg"})));
- if let Some(path)=bundled.filter(|p|p.is_file()){return Some(Converter{path,openh264:true});}
+ // The former bundled sidecar is deliberately not auto-discovered. Optional
+ // codecs must come from an explicit absolute path or a known package install.
+ // Never search the working directory or arbitrary PATH entries.
  #[cfg(test)]
  if let Some(path)=std::env::var_os("TALK_RS_TEST_BUNDLED_FFMPEG").map(PathBuf::from).filter(|p|p.is_absolute()&&p.is_file()){
   return Some(Converter{path,openh264:true});
@@ -36,7 +35,7 @@ fn converter()->Option<Converter>{
  }
  #[cfg(not(target_os="windows"))]
  for p in ["/opt/homebrew/bin/ffmpeg","/usr/local/bin/ffmpeg","/usr/bin/ffmpeg","/opt/local/bin/ffmpeg"]{paths.push(PathBuf::from(p));}
- paths.into_iter().find(|p|p.is_absolute()&&p.is_file()).map(|path|Converter{path,openh264:false})
+ paths.into_iter().find(|p|p.is_absolute()&&p.is_file()).map(|path|{let openh264=path.file_name().and_then(|n|n.to_str()).is_some_and(|n|n=="talk-ffmpeg"||n=="talk-ffmpeg.exe");Converter{path,openh264}})
 }
 fn command(executable:&Path)->Command{
  let mut c=Command::new(executable);
@@ -78,7 +77,7 @@ pub async fn load(core:&Core,id:&str,file_id:u64,compatible:bool)->Res<String>{
   if CONVERTING.compare_exchange(false,true,Ordering::AcqRel,Ordering::Acquire).is_err(){return Err("Another video is being converted. Try again shortly.".into());}
   Some(Slot)
  }else{None};
- let executable=if compatible{Some(converter().ok_or("The bundled video decoder is missing. Reinstall Talk Desktop RS or open the original.")?)}else{None};
+ let executable=if compatible{Some(converter().ok_or("Optional local video codec is unavailable. Use Video options to save and open in the system player, or install a trusted FFmpeg build.")?)}else{None};
  let data=bounded_body(fetch_file(core,id,file_id).await?,MAX_VIDEO).await?;
  let (demuxer,mime)=format(&data)?;
  let (data,mime)=if let Some(exe)=executable{
@@ -88,6 +87,29 @@ pub async fn load(core:&Core,id:&str,file_id:u64,compatible:bool)->Res<String>{
  }else{(data,mime)};
  account(core,id)?;
  Ok(format!("data:{mime};base64,{}",STANDARD.encode(data)))
+}
+// Explicit user action: save a validated media file to Downloads, then let the
+// operating system choose its registered player. No remote URL or credentials
+// are passed to another process and no arbitrary filename/extension is accepted.
+pub async fn save_for_system_player(window:&tauri::WebviewWindow,core:&Core,id:&str,file_id:u64)->Res<PathBuf>{
+ let _load=VIDEO_LOADS.try_acquire().map_err(|_|"Two videos are already loading. Try again shortly.")?;
+ let data=bounded_body(fetch_file(core,id,file_id).await?,MAX_VIDEO).await?;
+ let (container,mime)=format(&data)?;
+ let ext=match (container,mime){("mov","video/quicktime")=>"mov",("mov",_)=>"mp4",("matroska",_)=>"mkv",("avi",_)=>"avi",_=>return Err("Unsupported video container".into())};
+ account(core,id)?;
+ let dir=window.app_handle().path().download_dir().map_err(|_|"Downloads folder unavailable")?;
+ fs::create_dir_all(&dir).map_err(|_|"Cannot create Downloads folder")?;
+ let path=dir.join(format!("Talk-video-{}.{}",Uuid::new_v4(),ext));
+ let mut options=fs::OpenOptions::new();options.write(true).create_new(true);
+ #[cfg(unix)]
+ {use std::os::unix::fs::OpenOptionsExt;options.mode(0o600);}
+ use std::io::Write;
+ let mut output=options.open(&path).map_err(|_|"Cannot create video download")?;
+ if output.write_all(&data).is_err(){drop(output);let _=fs::remove_file(&path);return Err("Cannot save video".into());}
+ Ok(path)
+}
+pub fn open_saved(path:&Path)->Res<()>{
+ open::that(path).map_err(|_|"Video saved in Downloads; no system player could open it".into())
 }
 #[cfg(test)]
 mod tests{
@@ -103,7 +125,7 @@ mod tests{
   let root=std::env::temp_dir();let dir=root.join(format!("talk-video-test-{}",Uuid::new_v4()));fs::create_dir(&dir).unwrap();let temp=Temporary(dir);
   let source=temp.0.join("hevc.mov");
   let fixture=std::env::var_os("TALK_RS_FIXTURE_FFMPEG").map(PathBuf::from).unwrap_or_else(||exe.path.clone());
-  if std::env::var_os("TALK_RS_REQUIRE_FFMPEG").is_some(){assert!(exe.openh264,"CI must test the bundled decoder, not the system fallback");}
+  if std::env::var_os("TALK_RS_REQUIRE_BUNDLED_FFMPEG").is_some(){assert!(exe.openh264,"Optional codec CI must test the bundled build");}
   let result=command(&fixture).args(["-nostdin","-v","error","-f","lavfi","-i","color=c=blue:s=96x160:r=12:d=1","-c:v","libx265","-x265-params","pools=1:frame-threads=1","-tag:v","hvc1"]).arg(&source).status().unwrap();
   assert!(result.success(),"HEVC fixture generation failed");
   let output=transcode(fs::read(source).unwrap(),"mov",&temp.0,&exe).unwrap();

@@ -2,7 +2,7 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v2.0.4 — bundled video compatibility and centered previews (Pre-release)** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [development handoff](docs/HANDOFF-v2.0.4.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v2.0.5 — Lightweight Slate Media Player (Pre-release)** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [development handoff](docs/HANDOFF-v2.0.5.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Native account-scoped Nextcloud CalDAV calendar: month and daily agenda, details, new timed/all-day events and server VALARM reminders; safe conditional editing/deletion of supported RS-created events. Other/recurring/invitation events are read-only in this release.
@@ -52,4 +52,8 @@ Windows user acceptance: [v1.4.0 test checklist](docs/TEST-V1.4.0.md).
 
 ### Video compatibility preview
 
-Play attached videos directly in chat, or use Open player for a separate window. The original is used first. When native decoding fails (including some iPhone HEVC MOVs), the app automatically tries its bundled offline FFmpeg/OpenH264 converter. No separate FFmpeg installation is needed for the distributed app. Compatible playback is also available manually. The native player uses local Blob URLs; no third-party upload takes place. Preview remains limited to 64 MiB and conversion to 180 seconds. Use Open original in Nextcloud for larger or unsupported files. See [codec source and license notices](docs/VIDEO-CODEC-NOTICES.md); building from source requires running scripts/build-video-codec.sh for the selected native target before Tauri compilation.
+The shared Slate media controls are independent of browser default controls. Original playback uses the OS WebView (WebView2 on Windows, WKWebView on macOS); this is not a direct AVFoundation/Media Foundation adapter. Format support depends on the OS, device and codecs. On failure, one bounded local conversion is attempted if a trusted FFmpeg is installed; no codec is bundled in the core installer or automatically downloaded.
+
+Use Video options → Save and open in system player to explicitly save the authenticated original (up to 64 MiB) to Downloads and open the registered local player, or open the attachment in Nextcloud. The file stays in Downloads until you remove it. This is separate from the inline player.
+
+For optional local compatibility, install a trusted FFmpeg with libx264 through your normal system package manager, or configure an absolute TALK_RS_FFMPEG executable path and restart the app. The optional minimal talk-ffmpeg build uses OpenH264 instead. Do not modify the signed macOS app bundle; put the optional executable outside the app and configure its absolute path. See [codec notices](docs/VIDEO-CODEC-NOTICES.md). The optional codec workflow can produce a separate source-and-binary archive after its native tests pass. Native hardware acceleration is managed by the OS playback route; direct application-controlled hardware decoding is not yet implemented. Preview remains bounded to 64 MiB and 180 seconds of local conversion. No change to live-call scope.

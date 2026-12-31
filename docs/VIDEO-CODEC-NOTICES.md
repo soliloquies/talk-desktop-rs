@@ -1,3 +1,5 @@
-# bundled offline video converter
+# Optional offline video converter
 
 Talk Desktop RS invokes a separate FFmpeg command-line executable (`talk-ffmpeg`) only for local video attachment compatibility. FFmpeg 7.1.6 source: https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz (included alongside this notice). FFmpeg is built without GPL/nonfree components using the LGPL configuration. See FFmpeg license files supplied here and in its source. OpenH264 2.6.0 is built from source under its BSD license (included here); exact source archive: https://github.com/cisco/openh264/archive/refs/tags/v2.6.0.tar.gz. Source digests and build configuration are in build-video-codec.sh. The FFmpeg and OpenH264 projects are independent of Talk Desktop RS. No claim is made about patent licenses. Build using the enclosed script from this project's source checkout (the script stages the binary and notices in src-tauri). The executable may be replaced by a compatible build by the user; no dependency on a remote service.
+
+The v2.0.5 core installers do not contain this converter. Optional archives from the dedicated build workflow must retain the corresponding source and notices. Extract outside the signed application bundle, keep the filename talk-ffmpeg (or talk-ffmpeg.exe), configure its absolute TALK_RS_FFMPEG path, and restart. Never silently download or execute an unverified binary.

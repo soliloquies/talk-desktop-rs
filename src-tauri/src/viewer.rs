@@ -57,6 +57,14 @@ pub async fn viewer_video(window:tauri::WebviewWindow,core:State<'_,Core>,compat
     Ok(data)
 }
 #[tauri::command]
+pub async fn viewer_system_video(window:tauri::WebviewWindow,core:State<'_,Core>)->Res<()>{
+    let v=view(&window)?;
+    if !v.video{return Err("Wrong viewer type".into());}
+    let path=video::save_for_system_player(&window,&core,&v.id,v.file_id).await?;
+    if view(&window).is_err(){let _=fs::remove_file(path);return Err("Viewer expired".into());}
+    video::open_saved(&path)
+}
+#[tauri::command]
 pub fn viewer_file(window:tauri::WebviewWindow,core:State<'_,Core>)->Res<()>{
     let v=view(&window)?;let a=account(&core,&v.id)?;
     open::that(endpoint(&a,&format!("index.php/f/{}",v.file_id))?.as_str()).map_err(|_|"Cannot open browser".into())

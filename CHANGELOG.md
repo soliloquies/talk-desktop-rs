@@ -1,3 +1,10 @@
+## v2.0.5 — Lightweight Slate Media Player (Pre-release)
+
+- Replace default video transport controls with shared Slate controls: centered poster, time/seek, play/pause, mute/volume, speed, fullscreen, options, and keyboard access. The existing OS WebView remains the inline playback adapter.
+- Remove mandatory FFmpeg/OpenH264/source from both core installers, keeping the bounded local optional converter and secure authenticated save-and-open in the registered system player. No third-party media transfer or automatic codec installation. HEVC on Windows depends on the installed system codecs or optional converter.
+- Fix the optional codec build script's empty Bash array expansion on macOS. Add installer footprint and no-bundled-codec smoke checks; preserve native build/upgrade/startup gates.
+- Direct independent AVFoundation/Media Foundation rendering is not included in this preview; real iPhone MOV/HDR and both platform tests remain required before claiming native parity.
+
 ## v2.0.4 — Embedded video decoder and centered previews (Pre-release)
 
 - Ship a standalone, network-disabled FFmpeg 7.1.6 + OpenH264 2.6.0 software converter with both Windows x64 and macOS ARM64 installers. No separate FFmpeg installation is required; native playback remains first, with bounded local H.264/AAC MP4 conversion as fallback.
