@@ -2,7 +2,7 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v2.0.5 — Lightweight Slate Media Player (Pre-release)** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [development handoff](docs/HANDOFF-v2.0.5.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v2.0.6 — Streaming attachments and installer recovery (Pre-release)** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [development handoff](docs/HANDOFF-v2.0.6.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Native account-scoped Nextcloud CalDAV calendar: month and daily agenda, details, new timed/all-day events and server VALARM reminders; safe conditional editing/deletion of supported RS-created events. Other/recurring/invitation events are read-only in this release.
@@ -50,10 +50,10 @@ Windows user acceptance: [v1.4.0 test checklist](docs/TEST-V1.4.0.md).
 
 
 
-### Video compatibility preview
+### Streaming attachment playback
 
-The shared Slate media controls are independent of browser default controls. Original playback uses the OS WebView (WebView2 on Windows, WKWebView on macOS); this is not a direct AVFoundation/Media Foundation adapter. Format support depends on the OS, device and codecs. On failure, one bounded local conversion is attempted if a trusted FFmpeg is installed; no codec is bundled in the core installer or automatically downloaded.
+Original media uses a temporary, random loopback capability URL on 127.0.0.1. Rust resolves the original by authenticated file ID and account-scoped WebDAV lookup, passes single HTTP Range requests through to Nextcloud and streams chunks with backpressure. Credentials and WebDAV paths are never sent to the browser. Media responses are not stored in a persistent app cache; the OS WebView manages temporary buffering. Sessions expire after 30 minutes idle or are revoked on stop/close/account removal. Seeking requires upstream Range support and a supported video container/codec. There is no fixed original-video byte limit.
 
-Use Video options → Save and open in system player to explicitly save the authenticated original (up to 64 MiB) to Downloads and open the registered local player, or open the attachment in Nextcloud. The file stays in Downloads until you remove it. This is separate from the inline player.
+Use Video options → Save and open in system player to explicitly stream the validated original to Downloads and open the registered local player. Attachment downloads also stream directly to disk. The file stays in Downloads until removed; disk space and network interruptions remain practical limits. An interrupted download discards its partial file during orderly failure; a hard process kill can leave a .part file.
 
-For optional local compatibility, install a trusted FFmpeg with libx264 through your normal system package manager, or configure an absolute TALK_RS_FFMPEG executable path and restart the app. The optional minimal talk-ffmpeg build uses OpenH264 instead. Do not modify the signed macOS app bundle; put the optional executable outside the app and configure its absolute path. See [codec notices](docs/VIDEO-CODEC-NOTICES.md). The optional codec workflow can produce a separate source-and-binary archive after its native tests pass. Native hardware acceleration is managed by the OS playback route; direct application-controlled hardware decoding is not yet implemented. Preview remains bounded to 64 MiB and 180 seconds of local conversion. No change to live-call scope.
+The shared Slate controls use the OS WebView (WebView2 on Windows, WKWebView on macOS). On decode failure one bounded optional local conversion is attempted if a trusted FFmpeg is installed. Conversion remains limited to 64 MiB and 180 seconds, not a limit on original playback or download. No codec is bundled or automatically downloaded. Configure an absolute TALK_RS_FFMPEG executable path, or install a trusted build via a normal system package manager. See [codec notices](docs/VIDEO-CODEC-NOTICES.md). Direct AVFoundation/Media Foundation rendering is not yet implemented; real large-file/HDR and native device acceptance are pending.

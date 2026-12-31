@@ -123,7 +123,16 @@ try {
     $oldProcess.Refresh()
     if (-not $oldProcess.HasExited) { Stop-Process -Id $oldProcess.Id -Force; $oldProcess.WaitForExit() }
 }
+# Reproduce the unknown-version case using the pinned previous installer.
+$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Talk Desktop RS'
+if (-not (Test-Path $uninstallKey)) { throw "Baseline registry key missing" }
+Remove-ItemProperty -Path $uninstallKey -Name DisplayVersion
 Invoke-Setup $installer[0].FullName
+$installedVersion = (Get-ItemProperty -Path $uninstallKey -Name DisplayVersion).DisplayVersion
+if ($installedVersion -ne (Get-Content package.json -Raw | ConvertFrom-Json).version) { throw "Upgrade did not repair DisplayVersion" }
+$upgradedHash=(Get-FileHash $exe).Hash
+Invoke-Setup (Join-Path $baseline $oldExe) -ExpectFailure
+if ((Get-FileHash $exe).Hash -ne $upgradedHash) { throw "Downgrade changed executable" }
 foreach ($f in $files) { if ((Get-FileHash $f).Hash -ne $hashes[$f]) { throw "Upgrade changed fixture: $f" } }
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $readyPattern = '^' + [regex]::Escape($version) + ' ui-ready$'

@@ -8,7 +8,7 @@ struct Slot;
 impl Drop for Slot{fn drop(&mut self){CONVERTING.store(false,Ordering::Release);}}
 struct Temporary(PathBuf);
 impl Drop for Temporary{fn drop(&mut self){let _=fs::remove_dir_all(&self.0);}}
-fn format(data:&[u8])->Res<(&'static str,&'static str)>{
+pub(crate) fn format(data:&[u8])->Res<(&'static str,&'static str)>{
  if data.starts_with(b"\x1a\x45\xdf\xa3"){Ok(("matroska","video/webm"))}
  else if data.get(4..8)==Some(b"ftyp")||data.get(4..8)==Some(b"moov")||data.get(4..8)==Some(b"mdat")||data.get(4..8)==Some(b"wide"){
   Ok(("mov",if data.get(8..12)==Some(b"qt  ")||data.get(4..8)!=Some(b"ftyp"){"video/quicktime"}else{"video/mp4"}))
@@ -78,7 +78,7 @@ pub async fn load(core:&Core,id:&str,file_id:u64,compatible:bool)->Res<String>{
   Some(Slot)
  }else{None};
  let executable=if compatible{Some(converter().ok_or("Optional local video codec is unavailable. Use Video options to save and open in the system player, or install a trusted FFmpeg build.")?)}else{None};
- let data=bounded_body(fetch_file(core,id,file_id).await?,MAX_VIDEO).await?;
+ let data=bounded_body(fetch_file(core,id,file_id).await?,MAX_VIDEO).await.map_err(|e|if e.contains("size limit"){"Optional conversion is limited to 64 MiB. Download and open the original in your system player.".into()}else{e})?;
  let (demuxer,mime)=format(&data)?;
  let (data,mime)=if let Some(exe)=executable{
   let dir=std::env::temp_dir();
@@ -92,21 +92,7 @@ pub async fn load(core:&Core,id:&str,file_id:u64,compatible:bool)->Res<String>{
 // operating system choose its registered player. No remote URL or credentials
 // are passed to another process and no arbitrary filename/extension is accepted.
 pub async fn save_for_system_player(window:&tauri::WebviewWindow,core:&Core,id:&str,file_id:u64)->Res<PathBuf>{
- let _load=VIDEO_LOADS.try_acquire().map_err(|_|"Two videos are already loading. Try again shortly.")?;
- let data=bounded_body(fetch_file(core,id,file_id).await?,MAX_VIDEO).await?;
- let (container,mime)=format(&data)?;
- let ext=match (container,mime){("mov","video/quicktime")=>"mov",("mov",_)=>"mp4",("matroska",_)=>"mkv",("avi",_)=>"avi",_=>return Err("Unsupported video container".into())};
- account(core,id)?;
- let dir=window.app_handle().path().download_dir().map_err(|_|"Downloads folder unavailable")?;
- fs::create_dir_all(&dir).map_err(|_|"Cannot create Downloads folder")?;
- let path=dir.join(format!("Talk-video-{}.{}",Uuid::new_v4(),ext));
- let mut options=fs::OpenOptions::new();options.write(true).create_new(true);
- #[cfg(unix)]
- {use std::os::unix::fs::OpenOptionsExt;options.mode(0o600);}
- use std::io::Write;
- let mut output=options.open(&path).map_err(|_|"Cannot create video download")?;
- if output.write_all(&data).is_err(){drop(output);let _=fs::remove_file(&path);return Err("Cannot save video".into());}
- Ok(path)
+ media_stream::download(window,core,id,file_id,None,true).await
 }
 pub fn open_saved(path:&Path)->Res<()>{
  open::that(path).map_err(|_|"Video saved in Downloads; no system player could open it".into())

@@ -21,13 +21,13 @@ function time(seconds){
  const sec=Math.floor(seconds),h=Math.floor(sec/3600),m=Math.floor(sec/60)%60,s=String(sec%60).padStart(2,"0");
  return h?h+":"+String(m).padStart(2,"0")+":"+s:m+":"+s;
 }
-window.RSVideo={stop(){activePlayer?.dispose();},mount(host,{load,alive=()=>host.isConnected,poster,openWindow,openSystem}) {
+window.RSVideo={stop(){activePlayer?.dispose();},mount(host,{load,alive=()=>host.isConnected,poster,openWindow,openSystem,release=()=>{}}) {
  const status=document.createElement("div");status.className="videoStatus";status.setAttribute("role","status");
  const stage=document.createElement("div");stage.className="videoStage";stage.tabIndex=0;stage.setAttribute("aria-label","Video player");
  const action=(label,fn,cls)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.className=cls||"";b.onclick=fn;return b;};
  const iconButton=(label,name,fn)=>{const b=action("",fn,"videoIcon");setIcon(b,label,name);return b;};
  function setIcon(b,label,name){if(b.dataset.glyph===name&&b.getAttribute("aria-label")===label)return;b.dataset.glyph=name;b.title=label;b.setAttribute("aria-label",label);b.replaceChildren(icon(name));}
- let video=null,loading=false,serial=0,attemptedCompatible=false,thumbnail=null,timer=null,mediaUrl=null,hideTimer=null,posterRatio=16/9;
+ let video=null,loading=false,serial=0,attemptedCompatible=false,thumbnail=null,timer=null,mediaUrl=null,streamToken=null,hideTimer=null,posterRatio=16/9;
  const play=action("",()=>start(false),"playVideo");
  play.title="Play video";play.setAttribute("aria-label","Play video");
  const playGlyph=document.createElement("span");playGlyph.className="videoPlayGlyph";playGlyph.append(icon("play"));play.append(playGlyph);
@@ -90,7 +90,13 @@ window.RSVideo={stop(){activePlayer?.dispose();},mount(host,{load,alive=()=>host
   play.prepend(thumbnail);poster().then(data=>{if(data&&alive()&&thumbnail.isConnected){thumbnail.onload=()=>{if(thumbnail.naturalWidth&&thumbnail.naturalHeight){posterRatio=thumbnail.naturalWidth/thumbnail.naturalHeight;if(!video)ratio(posterRatio);}};thumbnail.src=data;thumbnail.hidden=false;}}).catch(()=>{});
  }
  const valid=n=>n===serial&&alive();
+ function releaseTicket(token){if(typeof token==="string"&&/^[a-f0-9]{32}$/.test(token))Promise.resolve(release(token)).catch(()=>{});}
  function mediaSource(data){
+  if(data&&typeof data==="object"){
+   const {url,token}=data;
+   if(typeof token!=="string"||!(/^[a-f0-9]{32}$/).test(token)||typeof url!=="string"||!(/^http:\/\/127\.0\.0\.1:[0-9]{1,5}\/media\/[a-f0-9]{32}$/).test(url)||!url.endsWith("/"+token)){releaseTicket(token);throw Error("Invalid media stream");}
+   streamToken=token;return url;
+  }
   const match=/^data:(video\/[a-z0-9.+-]+);base64,/i.exec(data);
   if(!match)throw Error("Invalid video data");
   const encoded=data.slice(match[0].length),parts=[];
@@ -104,7 +110,8 @@ window.RSVideo={stop(){activePlayer?.dispose();},mount(host,{load,alive=()=>host
  function detach(){
   clearTimeout(timer);clearTimeout(hideTimer);
   if(video){const old=video;video=null;old.onerror=old.onloadedmetadata=old.onloadeddata=old.oncanplay=old.ontimeupdate=old.onplay=old.onpause=old.onended=old.onvolumechange=old.onratechange=null;old.pause();old.removeAttribute("src");old.load();}
-  if(mediaUrl){URL.revokeObjectURL(mediaUrl);mediaUrl=null;}
+  if(mediaUrl){if(mediaUrl.startsWith("blob:"))URL.revokeObjectURL(mediaUrl);mediaUrl=null;}
+  if(streamToken){releaseTicket(streamToken);streamToken=null;}
  }
  async function start(useCompatible){
   if(loading||!alive())return;
@@ -112,19 +119,19 @@ window.RSVideo={stop(){activePlayer?.dispose();},mount(host,{load,alive=()=>host
   attemptedCompatible=useCompatible;const n=++serial;loading=true;play.disabled=compatible.disabled=true;
   detach();ratio(posterRatio);showPoster();play.setAttribute("aria-busy","true");status.textContent=useCompatible?"Converting locally…":"Loading video…";
   try{
-   const data=await load(useCompatible);if(!valid(n))return;
+   const data=await load(useCompatible);if(!valid(n)){releaseTicket(data?.token);return;}
    video=document.createElement("video");video.controls=false;video.playsInline=true;video.preload="metadata";video.tabIndex=0;video.setAttribute("aria-label","Video");
    if(thumbnail?.src)video.poster=thumbnail.src;
    let failed=false;
    const fallback=()=>{if(failed||!valid(n))return;failed=true;clearTimeout(timer);if(!attemptedCompatible){loading=false;void start(true);}else{detach();showPoster();status.textContent="Video cannot be decoded. Use video options to open or download the original.";play.removeAttribute("aria-busy");}};
-   video.onerror=fallback;
+   video.onerror=()=>{if(video?.error?.code===2){detach();showPoster();status.textContent="Stream interrupted. Retry or download the original.";return;}fallback();};
    video.onloadedmetadata=()=>{if(!valid(n)||!video)return;if(video.videoWidth&&video.videoHeight)ratio(video.videoWidth/video.videoHeight);update();};
    video.onloadeddata=video.oncanplay=()=>{if(!valid(n)||!video)return;clearTimeout(timer);status.textContent="";video.onloadedmetadata?.();};
    video.ontimeupdate=video.onvolumechange=video.onratechange=update;
    video.onplay=video.onpause=video.onended=()=>{update();reveal();};
    video.onclick=toggle;
    bar.hidden=false;stage.replaceChildren(video,bar,more,menu);closeMenu();reveal();update();play.removeAttribute("aria-busy");mediaUrl=mediaSource(data);video.src=mediaUrl;
-   timer=setTimeout(()=>{if(video&&video.readyState<2)fallback();},15000);
+   timer=setTimeout(()=>{if(valid(n)&&video&&video.readyState<2){detach();showPoster();status.textContent="Video loading timed out. Retry or download the original.";}},60000);
    void video.play().catch(e=>{if(!valid(n))return;if(e?.name==="NotSupportedError")fallback();else if(e?.name==="NotAllowedError"){status.textContent="Press play to start the video.";update();}});
   }catch(e){if(valid(n)){detach();status.textContent=String(e);showPoster();}}
   finally{if(valid(n)){loading=false;play.disabled=compatible.disabled=false;play.removeAttribute("aria-busy");}}

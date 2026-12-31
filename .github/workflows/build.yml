@@ -146,7 +146,7 @@ jobs:
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag — Attachment Storage Fix" --latest --notes-file release-notes.md
           elif [[ "$tag" == "v1.9.3" ]]; then
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag — Chat Viewport and Editing Fix" --latest --notes-file release-notes.md
-          elif [[ "$tag" == "v2.0.3" || "$tag" == "v2.0.4" || "$tag" == "v2.0.5" ]]; then
+          elif [[ "$tag" == "v2.0.3" || "$tag" == "v2.0.4" || "$tag" == "v2.0.5" || "$tag" == "v2.0.6" ]]; then
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --latest=false --notes-file release-notes.md
           elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag" --latest --notes-file release-notes.md

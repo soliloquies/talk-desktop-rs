@@ -7,6 +7,7 @@ use tauri::{Manager, State};
 mod desktop;
 mod viewer;
 mod video;
+mod media_stream;
 mod startup;
 mod features;
 mod cache;
@@ -164,13 +165,14 @@ fn cancel_login(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<
 fn remove_account(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<()>{
     main_only(&window)?;
     if let Some(w)=window.app_handle().get_webview_window(&format!("talk-{id}")) {w.close().map_err(|_|"Close the Talk workspace first")?;}
+    media_stream::revoke_account(window.app_handle(),&id);
     viewer::close_account_viewers(window.app_handle(),&id);
     desktop::forget_account(window.app_handle(),&id);
     signaling::forget(window.app_handle(),&id);
     let mut a=core.accounts.lock().map_err(|_|"State unavailable")?;
     let mut next=a.clone();next.retain(|x|x.id!=id);
     core.vault.delete(&id)?;
-    persist(&core,&next)?;*a=next;drop(a);core.room_sync.forget(&id);cache::purge(&core,&id)
+    persist(&core,&next)?;*a=next;drop(a);media_stream::revoke_account(window.app_handle(),&id);core.room_sync.forget(&id);cache::purge(&core,&id)
 }
 fn room_path(token:&str)->Res<String>{
     if token.is_empty()||!token.chars().all(|c|c.is_ascii_alphanumeric()||c=='-'||c=='_'){return Err("Invalid conversation token".into());}
@@ -391,7 +393,7 @@ async fn original_image(window:tauri::WebviewWindow,core:State<'_,Core>,id:Strin
 async fn fetch_original(core:&Core,id:&str,file_id:u64)->Res<String>{
     raster_data(fetch_file(core,id,file_id).await?,32*1024*1024).await
 }
-async fn fetch_file(core:&Core,id:&str,file_id:u64)->Res<reqwest::Response>{
+async fn resolve_file(core:&Core,id:&str,file_id:u64)->Res<Url>{
     if file_id==0{return Err("Invalid file ID".into());}
     let (a,pwd)=credentials(core,id)?;
     let dav=endpoint(&a,"remote.php/dav/")?;
@@ -401,20 +403,17 @@ async fn fetch_file(core:&Core,id:&str,file_id:u64)->Res<reqwest::Response>{
     let response=core.http.request(Method::from_bytes(b"SEARCH").map_err(|_|"Invalid method")?,dav)
       .basic_auth(&a.username,Some(pwd.as_str())).header("Content-Type","application/xml").body(body).send().await.map_err(|_|"WebDAV lookup failed")?;
     let xml=String::from_utf8(bounded_body(response,1024*1024).await?).map_err(|_|"Invalid WebDAV response")?;
-    let url=dav_search_url(&a,&xml,file_id)?;
+    dav_search_url(&a,&xml,file_id)
+}
+async fn fetch_file(core:&Core,id:&str,file_id:u64)->Res<reqwest::Response>{
+    let url=resolve_file(core,id,file_id).await?;let (a,pwd)=credentials(core,id)?;
     let response=core.http.get(url).basic_auth(&a.username,Some(pwd.as_str())).timeout(Duration::from_secs(120)).send().await.map_err(|_|"Original image download failed")?;
     Ok(response)
 }
 #[tauri::command]
 async fn download_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,file_id:u64,name:String)->Res<String>{
-    main_only(&window)?;let name=safe_filename(&name)?;
-    let data=bounded_body(fetch_file(&core,&id,file_id).await?,64*1024*1024).await?;
-    let dir=window.app_handle().path().download_dir().map_err(|_|"Downloads folder unavailable")?;
-    fs::create_dir_all(&dir).map_err(|_|"Cannot create Downloads folder")?;
-    let path=dir.join(format!("Talk-{}-{name}",Uuid::new_v4()));
-    use std::io::Write;
-    let mut output=fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|_|"Cannot create download")?;
-    if output.write_all(&data).is_err(){drop(output);let _=fs::remove_file(&path);return Err("Cannot write download".into());}
+    main_only(&window)?;
+    let path=media_stream::download(&window,&core,&id,file_id,Some(&name),false).await?;
     Ok(path.to_string_lossy().into_owned())
 }
 #[tauri::command]
@@ -425,8 +424,12 @@ async fn audio_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,fi
     Ok(format!("data:{mime};base64,{}",STANDARD.encode(data)))
 }
 #[tauri::command]
+async fn video_stream(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,file_id:u64)->Res<media_stream::Ticket>{
+    main_only(&window)?;media_stream::issue(&window,&core,&id,file_id).await
+}
+#[tauri::command]
 async fn video_file(window:tauri::WebviewWindow,core:State<'_,Core>,id:String,file_id:u64,compatible:Option<bool>)->Res<String>{
-    main_only(&window)?;video::load(&core,&id,file_id,compatible.unwrap_or(false)).await
+    main_only(&window)?;if !compatible.unwrap_or(false){return Err("Use the streaming player for the original video".into());}video::load(&core,&id,file_id,true).await
 }
 #[tauri::command]
 fn open_message_link(window:tauri::WebviewWindow,url:String)->Res<()>{
@@ -607,12 +610,13 @@ fn main(){
       app.manage(Core{http,accounts:Mutex::new(accounts),pending:Mutex::new(HashMap::new()),directory:directory.clone(),cache_lock:Mutex::new(()),room_sync:room_sync::Rooms::default(),history_slots:tokio::sync::Semaphore::new(2),vault:vault::Vault::default()});
       signaling::init(app.handle());
       viewer::init(app.handle());
+      media_stream::init(app.handle())?;
       startup::record("desktop-init");
       desktop::init_integration(app.handle());
       desktop::init(app.handle(),&directory);
       startup::record("setup-complete");
       Ok(())
-    }).invoke_handler(tauri::generate_handler![calendar::calendar_list,calendar::calendar_events,calendar::calendar_save,message_tools::message_reminder,message_tools::reaction_details,features::thread_messages,features::thread_list,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::map_preview,features::shared_items,features::shared_page,features::history_search,features::indexed_history_search,features::message_context,features::messages_since,features::member_action,startup::ui_ready,diagnostics::connectivity_probe,set_ui_theme,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,video_file,open_system_video,upload_file,desktop::desktop_integration,desktop::set_autostart,desktop::take_navigation,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::open_video_window,viewer::viewer_video,viewer::viewer_system_video,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call])
+    }).invoke_handler(tauri::generate_handler![calendar::calendar_list,calendar::calendar_events,calendar::calendar_save,message_tools::message_reminder,message_tools::reaction_details,features::thread_messages,features::thread_list,features::thread_send,features::attendee_permissions,signaling::select_signal_room,signaling::set_typing,cache::cached_rooms,cache::cached_messages,cache::clear_cache,features::create_poll,features::poll_action,features::mention_candidates,features::map_preview,features::shared_items,features::shared_page,features::history_search,features::indexed_history_search,features::message_context,features::messages_since,features::member_action,startup::ui_ready,diagnostics::connectivity_probe,set_ui_theme,app_version,quit_talk,accounts,add_account,prepare_login,launch_login,poll_login,cancel_login,remove_account,list_rooms,get_messages,send_message,chat_action,room_action,participants,create_room,add_participant,image_data,open_message_link,open_file,download_file,audio_file,video_file,video_stream,media_stream::release_video_stream,open_system_video,upload_file,desktop::desktop_integration,desktop::set_autostart,desktop::take_navigation,desktop::reading_room,desktop::test_notification,server_capabilities,open_workspace,original_image,viewer::open_image_window,viewer::open_video_window,viewer::viewer_video,viewer::viewer_video_stream,viewer::viewer_system_video,viewer::viewer_info,viewer::viewer_image,viewer::viewer_file,viewer::viewer_close,desktop::desktop_state,desktop::desktop_settings,desktop::dismiss_call])
        .build(tauri::generate_context!());
     if let Ok(app)=result{app.run(|_handle,_event|{
         #[cfg(target_os="macos")]
