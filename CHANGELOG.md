@@ -1,9 +1,9 @@
-## v2.0.6 — Streaming attachments and installer recovery (Pre-release)
+## v2.0.6 — Streaming attachments and installer recovery (Stable Release)
 
 - Original videos use a random, short-lived, account-scoped loopback ticket and authenticated WebDAV HTTP Range forwarding, not a complete Base64 IPC payload. No fixed original-video size ceiling; native formats and server Range support still determine playback and seeking. Revoke sessions when playback stops, the viewer closes or an account is removed.
 - Attachment downloads and explicit system-player saves use bounded-concurrency streaming to partial files, then rename completed downloads. No persistent media cache; the OS WebView controls playback buffering. The separate optional conversion route retains its safety limits.
 - Windows installer distinguishes downgrade from unknown versions and recovers a missing DisplayVersion from an existing executable PE version where available. Preserve downgrade protection, account settings and prior install location. Add native CI regression gate for missing registry version and rejected downgrade.
-- Maintain lightweight core installers and Slate controls. Real Nextcloud/Windows/macOS large-file playback must be verified; direct native media renderer remains separate.
+- Maintain lightweight core installers and Slate controls. CI run #68 passed UI, Windows x64 upgrade/startup and macOS ARM64 signature/architecture/startup gates; user reported acceptance tests normal. Exact real-device test coverage was not enumerated. Direct native media renderer remains separate.
 
 ## v2.0.5 — Lightweight Slate Media Player (Pre-release)
 
