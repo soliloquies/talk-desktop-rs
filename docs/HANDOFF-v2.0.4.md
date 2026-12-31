@@ -9,3 +9,5 @@ Base: 4826bc38efa078635fc6755b0dbd8f0fe0c3c200 (released v2.0.3). User reported 
 - Acceptance: real user's specific MOV not supplied; verify on Windows and macOS after Pre-release. No guarantee all videos play, no changes to live calls or account security.
 
 Local verification: source-build sidecar passed both installed-codec smoke cases with restricted PATH, including independent decoding and AAC audio; 24 JavaScript tests, 4 release-note tests, JS/shell syntax and diff checks passed. Local Chromium wrapper cannot launch (binary missing); full UI smoke and native matrix are CI gates, not claimed passed locally.
+
+Actions #65: JavaScript checks passed; new UI geometry assertion caught the existing more-specific .attachmentCard img max-height 180px/margin rule overriding the video poster. Increased poster selector specificity and cleared inherited margin; kept the full-area/center assertion, added geometry diagnostics. Native build did not start on failed UI gate.
