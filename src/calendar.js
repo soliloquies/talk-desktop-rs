@@ -41,7 +41,7 @@ function timeLabel(e){
 }
 function render(){
  if(!dialog.open)return;
- el("calMonth").textContent=month.toLocaleDateString(undefined,{month:"long",year:"numeric"});
+ el("calMonth").textContent=month.toLocaleDateString(undefined,{month:"long",year:"numeric"});el("calMonth").title=el("calMonth").textContent;
  grid.replaceChildren();
  const ranges=events.map(e=>({e,...eventRange(e)})),on=k=>ranges.filter(x=>x.start&&k>=x.start&&k<=x.end).map(x=>x.e),currentDay=today();
  for(const name of ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"])grid.append(make("span",name,"calWeekday"));
@@ -85,7 +85,7 @@ async function loadCalendars(){
  }catch(e){if(active(r,id)){say(fail(e));loading=false;render();}}
 }
 function close(){revision++;accountId=null;events=[];calendars=[];saving=false;loading=false;if(dialog.open)dialog.close();for(const x of dialog.querySelectorAll("button,select"))x.disabled=false;detail.replaceChildren();agenda.replaceChildren();chooser.replaceChildren();grid.replaceChildren();}
-function open(){const a=currentAccount();if(!a){notice("Add an account first.");return;}if(dialog.open)return;accountId=a.id;const preferred=setting("calendar.zone."+accountId,deviceZone());displayZone=validZone(preferred)?preferred:deviceZone();fillZones(zoneChoice,displayZone);day=today();month=firstMonth(parseDay(day));el("calAccount").textContent=a.username+" · "+hostLabel(a);dialog.showModal();void loadCalendars();}
+function open(){const a=currentAccount();if(!a){notice("Add an account first.");return;}if(dialog.open)return;accountId=a.id;const preferred=setting("calendar.zone."+accountId,deviceZone());displayZone=validZone(preferred)?preferred:deviceZone();fillZones(zoneChoice,displayZone);day=today();month=firstMonth(parseDay(day));el("calAccount").textContent=a.username+" · "+hostLabel(a);el("calAccount").title=el("calAccount").textContent;dialog.showModal();void loadCalendars();}
 dialog.addEventListener("close",()=>{if(!dialog.open&&accountId!==null)close();});
 dialog.addEventListener("cancel",e=>{if(saving)e.preventDefault();});
 el("calClose").onclick=()=>{if(!saving)close();};

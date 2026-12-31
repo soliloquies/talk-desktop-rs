@@ -586,7 +586,10 @@ fn main(){
     let result=builder.on_window_event(desktop::window_event).setup(|app|{
       startup::record("setup-start");
       #[cfg(target_os="windows")]
-      prefer_rounded_main_window(app.handle());
+      {
+       prefer_rounded_main_window(app.handle());
+       if let Some(window)=app.get_webview_window("main"){window.set_icon(desktop::app_icon()?)?;}
+      }
       let directory=app.path().app_data_dir()?;
       startup::record("account-load");
       let accounts=match fs::read(directory.join("accounts.json")){

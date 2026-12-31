@@ -6,11 +6,11 @@ $install = Join-Path $env:RUNNER_TEMP 'TalkRS-startup-test'
 $baseline = Join-Path $env:RUNNER_TEMP 'TalkRS-baseline'
 New-Item -ItemType Directory -Path $baseline -Force | Out-Null
 # Use a known published NSIS package rather than rebuilding old code with new dependencies.
-$oldExe = 'Talk.Desktop.RS_2.0.0-alpha.7_x64-setup.exe'
+$oldExe = 'Talk.Desktop.RS_2.0.1_x64-setup.exe'
 # GitHub normalizes spaces in the public asset name. Pin the published asset digest
 # from the published GitHub asset digest.
-$oldSha256 = '1e23d6134759ae24d7e31d368fc88a4dbdc4738a90575b38adc1038ac10db594'
-gh release download v2.0.0 --repo soliloquies/talk-desktop-rs --dir $baseline --pattern $oldExe
+$oldSha256 = 'c478c9766699b37297b409769d46b45bf8b631c08818f588373cdb86cfb2f7b9'
+gh release download v2.0.1 --repo soliloquies/talk-desktop-rs --dir $baseline --pattern $oldExe
 if ($LASTEXITCODE -ne 0) { throw 'Could not download baseline release' }
 if ((Get-FileHash (Join-Path $baseline $oldExe) -Algorithm SHA256).Hash -ne $oldSha256) { throw 'Baseline installer checksum mismatch' }
 function Invoke-Setup([string]$Path, [switch]$Fresh, [switch]$ExpectFailure) {
@@ -23,11 +23,58 @@ function Invoke-Setup([string]$Path, [switch]$Fresh, [switch]$ExpectFailure) {
         if ($setup.ExitCode -eq 0) { throw 'Running-app upgrade should refuse to overwrite' }
     } elseif ($setup.ExitCode -ne 0) { throw "NSIS exit code $($setup.ExitCode)" }
 }
+# Compare the actual embedded PE resources (not just the source ICO).
+Add-Type -AssemblyName System.Drawing
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class TalkShellIcon {
+    [DllImport("shell32.dll", CharSet=CharSet.Unicode)]
+    public static extern uint ExtractIconEx(string path, int index, out IntPtr large, out IntPtr small, uint count);
+    [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr icon);
+}
+"@
+function Assert-EmbeddedIcon([string]$Path) {
+    $large = [IntPtr]::Zero; $small = [IntPtr]::Zero
+    if ([TalkShellIcon]::ExtractIconEx($Path, 0, [ref]$large, [ref]$small, 1) -lt 1 -or $large -eq [IntPtr]::Zero) { throw "No embedded icon: $Path" }
+    $reference = [System.Drawing.Bitmap]::new((Resolve-Path 'src-tauri/icons/128x128@2x.png').Path)
+    try {
+        foreach ($handle in @($large, $small)) {
+            if ($handle -eq [IntPtr]::Zero) { throw "Missing large/small icon: $Path" }
+            $icon = [System.Drawing.Icon]::FromHandle($handle)
+            $actual = $icon.ToBitmap()
+            $expected = [System.Drawing.Bitmap]::new($reference, $actual.Width, $actual.Height)
+            try {
+                $errorSum = 0.0
+                for ($y=0; $y -lt $actual.Height; $y++) {
+                    for ($x=0; $x -lt $actual.Width; $x++) {
+                        $a=$actual.GetPixel($x,$y); $b=$expected.GetPixel($x,$y)
+                        # Compare premultiplied RGBA so hidden transparent RGB is irrelevant.
+                        $errorSum += [Math]::Abs($a.A-$b.A)
+                        foreach ($channel in @('R','G','B')) {
+                            $errorSum += [Math]::Abs(($a.$channel*$a.A-$b.$channel*$b.A)/255.0)
+                        }
+                    }
+                }
+                $mean=$errorSum/($actual.Width*$actual.Height*4)
+                if ($mean -gt 22) { throw "Embedded icon differs from canonical artwork: $Path ($mean)" }
+                Write-Host "Embedded icon verified: $Path ($($actual.Width)x$($actual.Height), mean error $mean)"
+            } finally { $expected.Dispose(); $actual.Dispose(); $icon.Dispose() }
+        }
+    } finally {
+        $reference.Dispose()
+        if ($large -ne [IntPtr]::Zero) { [void][TalkShellIcon]::DestroyIcon($large) }
+        if ($small -ne [IntPtr]::Zero) { [void][TalkShellIcon]::DestroyIcon($small) }
+    }
+}
+Assert-EmbeddedIcon $installer[0].FullName
 # First exercise a clean current-version setup in the disposable runner profile.
 Invoke-Setup $installer[0].FullName -Fresh
 $cleanExe = Join-Path $install 'talk-desktop-rs.exe'
 if (-not (Test-Path -LiteralPath $cleanExe)) { throw 'Fresh install missing executable' }
 $uninstall = Join-Path $install 'uninstall.exe'
+Assert-EmbeddedIcon $cleanExe
+Assert-EmbeddedIcon $uninstall
 $un = Start-Process -FilePath $uninstall -ArgumentList @('/S', "_?=$install") -PassThru
 if (-not $un.WaitForExit(180000) -or $un.ExitCode -ne 0) { throw 'Fresh install cleanup failed' }
 if (Test-Path -LiteralPath $install) { Remove-Item -LiteralPath $install -Recurse -Force }
@@ -67,6 +114,8 @@ $readyPattern = '^' + [regex]::Escape($version) + ' ui-ready$'
 Write-Host "Baseline upgraded without /UPDATE or /D; account, settings, and offline fixture unchanged"
 $exe = Join-Path $install 'talk-desktop-rs.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw 'Installed executable is missing' }
+Assert-EmbeddedIcon $exe
+Assert-EmbeddedIcon (Join-Path $install 'uninstall.exe')
 $app = Start-Process -FilePath $exe -PassThru
 $log = Join-Path ([System.IO.Path]::GetTempPath()) "TalkDesktopRS-startup-$($app.Id).log"
 try {
