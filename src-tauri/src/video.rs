@@ -15,7 +15,17 @@ fn format(data:&[u8])->Res<(&'static str,&'static str)>{
  }else if data.starts_with(b"RIFF")&&data.get(8..12)==Some(b"AVI "){Ok(("avi","video/x-msvideo"))}
  else{Err("Unsupported video container. Open or download the original.".into())}
 }
-fn converter()->Option<PathBuf>{
+#[derive(Clone)]
+struct Converter{path:PathBuf,openh264:bool}
+fn converter()->Option<Converter>{
+ // Tauri sidecar is installed beside the main executable on both platforms.
+ // Never search the working directory or PATH for an executable.
+ let bundled=std::env::current_exe().ok().and_then(|p|p.parent().map(|p|p.join(if cfg!(windows){"talk-ffmpeg.exe"}else{"talk-ffmpeg"})));
+ if let Some(path)=bundled.filter(|p|p.is_file()){return Some(Converter{path,openh264:true});}
+ #[cfg(test)]
+ if let Some(path)=std::env::var_os("TALK_RS_TEST_BUNDLED_FFMPEG").map(PathBuf::from).filter(|p|p.is_absolute()&&p.is_file()){
+  return Some(Converter{path,openh264:true});
+ }
  let mut paths=Vec::new();
  if let Some(v)=std::env::var_os("TALK_RS_FFMPEG"){paths.push(PathBuf::from(v));}
  #[cfg(target_os="windows")]
@@ -26,7 +36,7 @@ fn converter()->Option<PathBuf>{
  }
  #[cfg(not(target_os="windows"))]
  for p in ["/opt/homebrew/bin/ffmpeg","/usr/local/bin/ffmpeg","/usr/bin/ffmpeg","/opt/local/bin/ffmpeg"]{paths.push(PathBuf::from(p));}
- paths.into_iter().find(|p|p.is_absolute()&&p.is_file())
+ paths.into_iter().find(|p|p.is_absolute()&&p.is_file()).map(|path|Converter{path,openh264:false})
 }
 fn command(executable:&Path)->Command{
  let mut c=Command::new(executable);
@@ -35,7 +45,7 @@ fn command(executable:&Path)->Command{
  {use std::os::windows::process::CommandExt;c.creation_flags(0x08000000);}
  c
 }
-fn transcode(data:Vec<u8>,demuxer:&str,root:&Path,exe:&Path)->Res<Vec<u8>>{
+fn transcode(data:Vec<u8>,demuxer:&str,root:&Path,codec:&Converter)->Res<Vec<u8>>{
  let tmp=root.join(format!("talk-video-{}",Uuid::new_v4()));
  let mut builder=fs::DirBuilder::new();
  #[cfg(unix)]
@@ -43,9 +53,13 @@ fn transcode(data:Vec<u8>,demuxer:&str,root:&Path,exe:&Path)->Res<Vec<u8>>{
  builder.create(&tmp).map_err(|_|"Cannot create private video workspace")?;
  let temporary=Temporary(tmp);let input=temporary.0.join("input");let output=temporary.0.join("output.mp4");
  fs::write(&input,data).map_err(|_|"Cannot stage video")?;
- let mut process=command(exe);process.current_dir(&temporary.0).args(["-nostdin","-v","error","-max_alloc","134217728","-protocol_whitelist","file,pipe","-f",demuxer,"-threads","2"]);
+ let mut process=command(&codec.path);process.current_dir(&temporary.0).args(["-nostdin","-v","error","-max_alloc","134217728","-protocol_whitelist","file,pipe","-f",demuxer,"-threads","2"]);
  if demuxer=="mov"{process.args(["-enable_drefs","0","-use_absolute_path","0"]);}
- let mut child=process.arg("-i").arg(&input).args(["-map","0:v:0","-map","0:a:0?","-sn","-dn","-vf","scale=w='min(1280,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2","-c:v","libx264","-preset","veryfast","-crf","24","-pix_fmt","yuv420p","-threads","2","-c:a","aac","-b:a","128k","-movflags","+faststart","-fs","67108864","-f","mp4"])
+ process.arg("-i").arg(&input).args(["-map","0:v:0","-map","0:a:0?","-sn","-dn","-vf","scale=w='min(1280,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2","-pix_fmt","yuv420p","-threads","2"]);
+ if codec.openh264{
+  process.args(["-c:v","libopenh264","-profile:v","constrained_baseline","-b:v","1800k","-maxrate","2600k","-rc_mode","bitrate"]);
+ }else{process.args(["-c:v","libx264","-preset","veryfast","-crf","24"]);}
+ let mut child=process.args(["-c:a","aac","-b:a","128k","-movflags","+faststart","-fs","67108864","-f","mp4"])
   .arg(&output).spawn().map_err(|_|"Could not start local FFmpeg")?;
  let started=Instant::now();
  let status=loop{
@@ -64,7 +78,7 @@ pub async fn load(core:&Core,id:&str,file_id:u64,compatible:bool)->Res<String>{
   if CONVERTING.compare_exchange(false,true,Ordering::AcqRel,Ordering::Acquire).is_err(){return Err("Another video is being converted. Try again shortly.".into());}
   Some(Slot)
  }else{None};
- let executable=if compatible{Some(converter().ok_or("Compatible playback needs local FFmpeg (with libx264). Install it or set TALK_RS_FFMPEG; alternatively open the original.")?)}else{None};
+ let executable=if compatible{Some(converter().ok_or("The bundled video decoder is missing. Reinstall Talk Desktop RS or open the original.")?)}else{None};
  let data=bounded_body(fetch_file(core,id,file_id).await?,MAX_VIDEO).await?;
  let (demuxer,mime)=format(&data)?;
  let (data,mime)=if let Some(exe)=executable{
@@ -88,7 +102,9 @@ mod tests{
   let Some(exe)=converter()else{assert!(std::env::var_os("TALK_RS_REQUIRE_FFMPEG").is_none(),"FFmpeg required for fixture");return;};
   let root=std::env::temp_dir();let dir=root.join(format!("talk-video-test-{}",Uuid::new_v4()));fs::create_dir(&dir).unwrap();let temp=Temporary(dir);
   let source=temp.0.join("hevc.mov");
-  let result=command(&exe).args(["-nostdin","-v","error","-f","lavfi","-i","color=c=blue:s=96x160:r=12:d=1","-c:v","libx265","-x265-params","pools=1:frame-threads=1","-tag:v","hvc1"]).arg(&source).status().unwrap();
+  let fixture=std::env::var_os("TALK_RS_FIXTURE_FFMPEG").map(PathBuf::from).unwrap_or_else(||exe.path.clone());
+  if std::env::var_os("TALK_RS_REQUIRE_FFMPEG").is_some(){assert!(exe.openh264,"CI must test the bundled decoder, not the system fallback");}
+  let result=command(&fixture).args(["-nostdin","-v","error","-f","lavfi","-i","color=c=blue:s=96x160:r=12:d=1","-c:v","libx265","-x265-params","pools=1:frame-threads=1","-tag:v","hvc1"]).arg(&source).status().unwrap();
   assert!(result.success(),"HEVC fixture generation failed");
   let output=transcode(fs::read(source).unwrap(),"mov",&temp.0,&exe).unwrap();
   assert_eq!(format(&output).unwrap().1,"video/mp4");

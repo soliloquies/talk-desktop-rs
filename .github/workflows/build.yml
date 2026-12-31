@@ -67,6 +67,21 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run check
       - run: npm run icons
+      - name: Prepare Windows codec compiler
+        if: matrix.label == 'windows-x64'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: make curl tar xz mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-nasm
+      - name: Build Windows bundled offline codec
+        if: matrix.label == 'windows-x64'
+        shell: msys2 {0}
+        run: bash scripts/build-video-codec.sh "${{ matrix.target }}"
+      - name: Build macOS bundled offline codec
+        if: matrix.label == 'macos-arm64'
+        shell: bash
+        run: bash scripts/build-video-codec.sh "${{ matrix.target }}"
       - name: Locate or install FFmpeg for local compatibility fixture
         shell: bash
         run: |
@@ -82,7 +97,10 @@ jobs:
             if [[ -z "$ffmpeg_path" ]]; then ffmpeg_path="/c/ProgramData/chocolatey/bin/ffmpeg.exe"; fi
             ffmpeg_path=$(cygpath -w "$ffmpeg_path")
           fi
-          echo "TALK_RS_FFMPEG=$ffmpeg_path" >> "$GITHUB_ENV"
+          echo "TALK_RS_FIXTURE_FFMPEG=$ffmpeg_path" >> "$GITHUB_ENV"
+          bundled="$(pwd)/src-tauri/binaries/talk-ffmpeg-${{ matrix.target }}"
+          if [[ "${{ matrix.label }}" == "windows-x64" ]]; then bundled="$(cygpath -w "$bundled.exe")"; fi
+          echo "TALK_RS_TEST_BUNDLED_FFMPEG=$bundled" >> "$GITHUB_ENV"
           echo "TALK_RS_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
       - name: Test Rust protocol helpers
         run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
@@ -145,7 +163,7 @@ jobs:
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag — Attachment Storage Fix" --latest --notes-file release-notes.md
           elif [[ "$tag" == "v1.9.3" ]]; then
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag — Chat Viewport and Editing Fix" --latest --notes-file release-notes.md
-          elif [[ "$tag" == "v2.0.3" ]]; then
+          elif [[ "$tag" == "v2.0.3" || "$tag" == "v2.0.4" ]]; then
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --latest=false --notes-file release-notes.md
           elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag" --latest --notes-file release-notes.md

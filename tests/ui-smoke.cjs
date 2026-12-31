@@ -284,6 +284,26 @@ const {version}=require('../package.json');
  await viewer.locator('#canvas').hover();await viewer.mouse.wheel(0,-100);
  assert.equal(await viewer.evaluate(()=>window.__calls.filter(x=>x.cmd==='viewer_image'&&x.args.original).length),1);
  assert.equal(await viewer.locator('#close').count(),0);await viewer.keyboard.press('Escape');assert.equal(await viewer.evaluate(()=>window.__calls.filter(x=>x.cmd==='viewer_close').length),1);await viewer.close();
+ // Video preview: a 4:3 poster fills its card, with the play glyph centered.
+ const previewFixture="data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAKyEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggKc7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAj0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIa1mYh3LnBTucgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QHc1lA4JCwgWC6gUCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIa1mYh3LnBTtnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QPPngQCjxoEAAIDwAwCdASpgAEAAAEcIhYWIhYSIAgICdaoD+AIGwSzT6hw4cOHDhw4ZAP7/TRL//FhX8WFfxYV/8WFf/PzO7cX85gCjloEAfQDRAQAFEKwAGAAYWC/0AAiFKACjloEA+gDRAQAFEKwAGAAYWC/0AAiFKACjloEBdwDRAQAFEKwAGAAYWC/0AAiFKACjloEB9ADRAQAFEKwAGAAYWC/0AAiFKACjloECcQDRAQAFEKwAGAAYWC/0AAiFKACjloEC7gDRAQAFEKwAGAAYWC/0AAiFKACjloEDawDRAQAFEBAUYABhYL/QACIUoAAcU7trkbuPs4EAt4r3gQHxggGj8IED";
+ await page.evaluate(videoData=>{
+  const card=document.createElement("div");card.id="videoGeometryFixture";card.className="attachmentCard videoAttachment";Object.assign(card.style,{position:"fixed",left:"30px",top:"70px",width:"480px",maxWidth:"480px",zIndex:"20000"});document.body.append(card);
+  const canvas=document.createElement("canvas");canvas.width=80;canvas.height=60;const ctx=canvas.getContext("2d");ctx.fillStyle="#446688";ctx.fillRect(0,0,80,60);
+  window.__videoFixtureCalls=[];
+  window.RSVideo.mount(card,{poster:async()=>canvas.toDataURL(),load:async compatible=>{window.__videoFixtureCalls.push(compatible);return compatible?videoData:"data:video/quicktime;base64,AAAAAA==";}});
+ },previewFixture);
+ await page.waitForFunction(()=>document.querySelector("#videoGeometryFixture .videoPoster")?.complete&&document.querySelector("#videoGeometryFixture .videoStage")?.style.aspectRatio.startsWith("1.333"));
+ const videoGeometry=await page.locator("#videoGeometryFixture").evaluate(card=>{
+  const stage=card.querySelector(".videoStage").getBoundingClientRect(),poster=card.querySelector(".videoPoster").getBoundingClientRect(),glyph=card.querySelector(".videoPlayGlyph").getBoundingClientRect(),btn=card.querySelector(".playVideo").getBoundingClientRect();
+  return {stageW:stage.width,stageH:stage.height,posterW:poster.width,posterH:poster.height,cardW:card.clientWidth,dx:Math.abs(stage.x+stage.width/2-glyph.x-glyph.width/2),dy:Math.abs(stage.y+stage.height/2-glyph.y-glyph.height/2),btnW:btn.width};
+ });
+ assert.ok(Math.abs(videoGeometry.stageW-videoGeometry.posterW)<1&&Math.abs(videoGeometry.stageH-videoGeometry.posterH)<1&&Math.abs(videoGeometry.stageW-videoGeometry.btnW)<1);
+ assert.ok(videoGeometry.stageW>videoGeometry.cardW*.9&&videoGeometry.dx<3&&videoGeometry.dy<3);
+ await page.locator("#videoGeometryFixture").screenshot({path:"ui-preview/video-preview.png"});
+ await page.locator("#videoGeometryFixture").getByRole("button",{name:"Play video",exact:true}).click();
+ await page.waitForFunction(()=>{const v=document.querySelector("#videoGeometryFixture video");return v&&v.readyState>=2&&v.videoWidth===96;});
+ assert.deepEqual(await page.evaluate(()=>window.__videoFixtureCalls),[false,true]);
+ await page.evaluate(()=>{window.RSVideo.stop();document.querySelector("#videoGeometryFixture").remove();});
  // An invalid native MOV must fall back exactly once, with scoped arguments.
  const videoViewer=await browser.newPage({viewport:{width:900,height:640}});
  videoViewer.on('pageerror',e=>errors.push(String(e)));

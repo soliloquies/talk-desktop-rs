@@ -1,3 +1,10 @@
+## v2.0.4 — Embedded video decoder and centered previews (Pre-release)
+
+- Ship a standalone, network-disabled FFmpeg 7.1.6 + OpenH264 2.6.0 software converter with both Windows x64 and macOS ARM64 installers. No separate FFmpeg installation is required; native playback remains first, with bounded local H.264/AAC MP4 conversion as fallback.
+- Fill the video preview region with an aspect-aware thumbnail and an accessible centered play button. Playing videos keep their original aspect ratio; portrait media has a height cap. Native failure or a stalled decoder triggers compatibility playback once. Local Blob URLs are released on stop or room change.
+- Build the decoder from digest-pinned upstream sources, include FFmpeg corresponding source, build script and license notices, and test portrait/landscape HEVC MOV with AAC audio using the installed decoder. Keep icon artwork and native startup/upgrade checks; use published v2.0.3 as the upgrade baseline.
+- Preserve 64 MiB preview and 180-second transcode bounds; no external media upload. Live-server and real iPhone file acceptance remain pending. Publish as a separate Pre-release without replacing v2.0.3.
+
 ## v2.0.3 — Cross-platform double-bubble icons and video playback (Pre-release)
 
 - Restore the exact v2.0.1 Slate Breeze double-bubble SVG as the sole full-color icon master; generate every Windows ICO frame (16–256 px), ICNS, installer/uninstaller and window icon from it. Status bars use transparent monochrome outlines and separate same-color unread dots; Windows follows the system taskbar theme and macOS uses system templates.

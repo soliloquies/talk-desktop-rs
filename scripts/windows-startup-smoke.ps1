@@ -6,11 +6,11 @@ $install = Join-Path $env:RUNNER_TEMP 'TalkRS-startup-test'
 $baseline = Join-Path $env:RUNNER_TEMP 'TalkRS-baseline'
 New-Item -ItemType Directory -Path $baseline -Force | Out-Null
 # Use a known published NSIS package rather than rebuilding old code with new dependencies.
-$oldExe = 'Talk.Desktop.RS_2.0.1_x64-setup.exe'
+$oldExe = 'Talk.Desktop.RS_2.0.3_x64-setup.exe'
 # GitHub normalizes spaces in the public asset name. Pin the published asset digest
 # from the published GitHub asset digest.
-$oldSha256 = 'c478c9766699b37297b409769d46b45bf8b631c08818f588373cdb86cfb2f7b9'
-gh release download v2.0.1 --repo soliloquies/talk-desktop-rs --dir $baseline --pattern $oldExe
+$oldSha256 = '8ac1947903d31995859a85fb717d0ffb82fb24c448710bb971b0d4b18f479adb'
+gh release download v2.0.3 --repo soliloquies/talk-desktop-rs --dir $baseline --pattern $oldExe
 if ($LASTEXITCODE -ne 0) { throw 'Could not download baseline release' }
 if ((Get-FileHash (Join-Path $baseline $oldExe) -Algorithm SHA256).Hash -ne $oldSha256) { throw 'Baseline installer checksum mismatch' }
 function Invoke-Setup([string]$Path, [switch]$Fresh, [switch]$ExpectFailure) {
@@ -88,6 +88,8 @@ if (-not (Test-Path -LiteralPath $cleanExe)) { throw 'Fresh install missing exec
 $uninstall = Join-Path $install 'uninstall.exe'
 Assert-EmbeddedIcon $cleanExe
 Assert-EmbeddedIcon $uninstall
+node scripts/check-video-codec.cjs (Join-Path $install "talk-ffmpeg.exe") (Join-Path $install "resources/codec")
+if ($LASTEXITCODE -ne 0) { throw "Installed bundled decoder smoke failed" }
 $un = Start-Process -FilePath $uninstall -ArgumentList @('/S', "_?=$install") -PassThru
 if (-not $un.WaitForExit(180000) -or $un.ExitCode -ne 0) { throw 'Fresh install cleanup failed' }
 if (Test-Path -LiteralPath $install) { Remove-Item -LiteralPath $install -Recurse -Force }
@@ -129,6 +131,8 @@ $exe = Join-Path $install 'talk-desktop-rs.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw 'Installed executable is missing' }
 Assert-EmbeddedIcon $exe
 Assert-EmbeddedIcon (Join-Path $install 'uninstall.exe')
+node scripts/check-video-codec.cjs (Join-Path $install "talk-ffmpeg.exe") (Join-Path $install "resources/codec")
+if ($LASTEXITCODE -ne 0) { throw "Upgraded bundled decoder smoke failed" }
 $app = Start-Process -FilePath $exe -PassThru
 $log = Join-Path ([System.IO.Path]::GetTempPath()) "TalkDesktopRS-startup-$($app.Id).log"
 try {

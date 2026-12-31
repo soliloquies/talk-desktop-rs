@@ -6,3 +6,6 @@ src-tauri/icons/
 *.key
 __pycache__/
 ui-preview/
+
+src-tauri/binaries/
+src-tauri/resources/codec/

@@ -37,6 +37,8 @@ test "$(lipo -archs "$app/Contents/MacOS/$exe_name")" = arm64
 ditto "$app" "$work/install/Talk Desktop RS.app"
 installed="$work/install/Talk Desktop RS.app"
 codesign --verify --deep --strict --verbose=2 "$installed"
+test "$(lipo -archs "$installed/Contents/MacOS/talk-ffmpeg")" = arm64
+node scripts/check-video-codec.cjs "$installed/Contents/MacOS/talk-ffmpeg" "$installed/Contents/Resources/resources/codec"
 hdiutil detach "$mount" -quiet
 mounted=0
 TMPDIR="$work/logs/" "$installed/Contents/MacOS/$exe_name" >"$work/stdout" 2>"$work/stderr" &
