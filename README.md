@@ -2,7 +2,7 @@
 
 Unofficial multi-account Nextcloud Talk-compatible desktop client, Rust and Tauri 2, with independently designed lightweight UI.
 
-**v2.0.2 — Slate Aqua — desktop icon and Calendar polish** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [development handoff](docs/HANDOFF-v2.0.2.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
+**v2.0.3 — double-bubble icons and video playback (Pre-release)** — Windows 10/11 x64 and macOS 14+ Apple Silicon. See [development handoff](docs/HANDOFF-v2.0.3.md) and [releases](https://github.com/soliloquies/talk-desktop-rs/releases).
 
 ## Features
 - Native account-scoped Nextcloud CalDAV calendar: month and daily agenda, details, new timed/all-day events and server VALARM reminders; safe conditional editing/deletion of supported RS-created events. Other/recurring/invitation events are read-only in this release.
@@ -48,3 +48,8 @@ For current scope and acceptance milestones, see [Product direction](docs/PRODUC
 
 Windows user acceptance: [v1.4.0 test checklist](docs/TEST-V1.4.0.md).
 
+
+
+### Video compatibility preview
+
+Play attached videos directly in chat, or use Open player for a separate window. The original is used first. If the OS WebView cannot decode a video (including some iPhone HEVC MOVs), select Compatible playback or let the player try the local fallback. Install a trusted FFmpeg build with libx264 separately; supported locations include Homebrew on Apple Silicon, WinGet links, Chocolatey, or an absolute `TALK_RS_FFMPEG` environment variable. Restart the app after setting it. No third-party transfer takes place. Preview is limited to 64 MiB and conversion to 180 seconds; the original stays on the server. Native codec support and actual device playback can vary. Use Open original in Nextcloud when playback is unavailable.

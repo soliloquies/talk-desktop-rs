@@ -3,7 +3,7 @@
 // and the exact canonical PNG for 256px Explorer icons.
 const fs = require('node:fs');
 const path = require('node:path');
-const sizes = [16, 24, 32, 48, 64, 128, 256];
+const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
 
 function dib(rgba, sourceSize, size) {
   if (rgba.length !== sourceSize * sourceSize * 4) throw Error('Invalid RGBA');
@@ -47,45 +47,39 @@ function makeIco(rgba, png) {
   });
   return Buffer.concat([header,...frames]);
 }
-// All native runtime icons are derived from the same canonical art as the ICO/ICNS.
-// For macOS menu-bar templates, keep only the white conversation glyph (the
-// blue tile and blue dots are deliberately transparent, so macOS can tint it).
+// Extract only the blue outline ink of the original pale double-bubble art.
+// The tile and bubble fills are light (R >= 175); the outlines are dark (R <= 38).
+// An alpha ramp preserves antialiasing, then all visible pixels receive one tint.
 function runtimeIcons(rgba) {
-  function downsample(source,size) {
+  const ink=Buffer.alloc(rgba.length);
+  for(let p=0;p<rgba.length;p+=4) {
+    ink[p+3]=Math.round(rgba[p+3]*Math.max(0,Math.min(1,(175-rgba[p])/137)));
+  }
+  function render(size,unread,white) {
+    const source=Buffer.alloc(ink.length);
+    // Reserve a separate lower-right dot, without obscuring either bubble.
+    const factor=unread?.76:1;
+    for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+      const sx=Math.floor(x/factor),sy=Math.floor(y/factor);
+      const p=(y*256+x)*4;
+      if(sx>=0&&sx<256&&sy>=0&&sy<256)source[p+3]=ink[(sy*256+sx)*4+3];
+      if(unread&&Math.hypot(x/256-.84,y/256-.84)<=.10)source[p+3]=255;
+      if(white)source[p]=source[p+1]=source[p+2]=255;
+    }
     const frame=dib(source,256,size), result=Buffer.alloc(size*size*4);
-    for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
-      const p=40+((size-1-y)*size+x)*4, q=(y*size+x)*4;
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const p=40+((size-1-y)*size+x)*4,q=(y*size+x)*4;
       result[q]=frame[p+2];result[q+1]=frame[p+1];result[q+2]=frame[p];result[q+3]=frame[p+3];
     }
     return result;
   }
-  const template=Buffer.alloc(rgba.length);
-  for(let p=0;p<rgba.length;p+=4) {
-    // Modern Blue's tile red channel is <=73; white bubble is 255.
-    template[p+3]=Math.round(rgba[p+3]*Math.max(0,(rgba[p]-73)/182));
-  }
-  function badge(source,size,mono) {
-    const out=Buffer.from(source);
-    // A contrasting ring separates unread state from the app artwork.
-    for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
-      let a=0, rgb=[0,0,0];
-      const p=(y*size+x)*4;
-      for(let sy=0;sy<4;sy++) for(let sx=0;sx<4;sx++) {
-        const d=Math.hypot((x+(sx+.5)/4)/size-.79,(y+(sy+.5)/4)/size-.79);
-        const c=d<=.135?(mono?[0,0,0,255]:[220,38,58,255]):d<=.20?(mono?[0,0,0,0]:[255,255,255,255]):source.subarray(p,p+4);
-        a+=c[3];for(let k=0;k<3;k++)rgb[k]+=c[k]*c[3];
-      }
-      for(let k=0;k<3;k++)out[p+k]=a?Math.round(rgb[k]/a):0;
-      out[p+3]=Math.round(a/16);
-    }
-    return out;
-  }
-  const win=downsample(rgba,32), mac=downsample(template,36);
   return [
-    {name:'runtime-app.png',size:32,data:win},
-    {name:'runtime-unread.png',size:32,data:badge(win,32,false)},
-    {name:'runtime-template.png',size:36,data:mac},
-    {name:'runtime-template-unread.png',size:36,data:badge(mac,36,true)},
+    {name:'runtime-app.png',size:32,data:render(32,false,false)},
+    {name:'runtime-unread.png',size:32,data:render(32,true,false)},
+    {name:'runtime-light.png',size:32,data:render(32,false,true)},
+    {name:'runtime-light-unread.png',size:32,data:render(32,true,true)},
+    {name:'runtime-template.png',size:36,data:render(36,false,false)},
+    {name:'runtime-template-unread.png',size:36,data:render(36,true,false)},
   ];
 }
 if (require.main === module) {

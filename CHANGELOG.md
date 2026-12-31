@@ -1,3 +1,10 @@
+## v2.0.3 — Cross-platform double-bubble icons and video playback (Pre-release)
+
+- Restore the exact v2.0.1 Slate Breeze double-bubble SVG as the sole full-color icon master; generate every Windows ICO frame (16–256 px), ICNS, installer/uninstaller and window icon from it. Status bars use transparent monochrome outlines and separate same-color unread dots; Windows follows the system taskbar theme and macOS uses system templates.
+- Add on-demand attachment video playback with server thumbnails where available, duration, native controls and a separate scoped player window. MOV/MP4/WebM/MKV/AVI attachment handling attempts native decoding first, then locally installed FFmpeg conversion to H.264/AAC MP4.
+- Compatibility conversion requires a trusted local FFmpeg with libx264 (not bundled), is limited to 64 MiB input/output and 180 seconds, uses temporary local files and never uploads video elsewhere. Larger or unsupported files can open in Nextcloud. Original downloads remain unchanged.
+- Keep the previous Calendar layout and all account/upgrade behavior; publish only as a Pre-release after CI build and native smoke gates. Real device visuals and iPhone media acceptance remain outstanding.
+
 ## v2.0.2 — Unified desktop branding and Calendar layout
 
 - Restore the blue single-bubble Modern Blue artwork across Windows application/installer/shortcut icons and macOS Dock; generate Windows tray and macOS monochrome menu-bar assets from the same art, retaining unread indicators.

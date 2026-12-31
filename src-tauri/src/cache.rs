@@ -120,7 +120,7 @@ pub fn cached_messages(window:tauri::WebviewWindow,core:State<'_,Core>,id:String
  main_only(&window)?;account(&core,&id)?;room_path(&token)?;let _g=core.cache_lock.lock().map_err(|_|"Cache unavailable")?;Ok(load(&core,&id)?.messages.remove(&token))
 }
 #[tauri::command]
-pub fn clear_cache(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<()>{main_only(&window)?;account(&core,&id)?;purge(&core,&id)}
+pub fn clear_cache(window:tauri::WebviewWindow,core:State<'_,Core>,id:String)->Res<()>{main_only(&window)?;account(&core,&id)?;viewer::close_account_viewers(window.app_handle(),&id);purge(&core,&id)}
 #[cfg(test)]
 mod tests{use super::*;#[test]fn account_binding_and_tamper(){let c=Aes256Gcm::new_from_slice(&[7;32]).unwrap();let mut b=encrypt(&c,"a",b"hello").unwrap();assert_eq!(decrypt(&c,"a",&b).unwrap(),b"hello");assert!(decrypt(&c,"b",&b).is_err());let i=b.len()-1;b[i]^=1;assert!(decrypt(&c,"a",&b).is_err());}}
 

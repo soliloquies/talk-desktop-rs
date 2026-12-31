@@ -1,11 +1,11 @@
 {
   "name": "talk-desktop-rs",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "private": true,
   "scripts": {
     "tauri": "tauri",
     "icons": "tauri icon src-tauri/app-icon.svg && node scripts/sync-windows-icon.cjs",
-    "check": "node --check src/calendar.js && node --check src/history-ui.js && node --check src/icons.js && node --check src/workspace.js && node --check src/diagnostics.js && node --check src/full-height.js && node --check src/features.js && node --check src/app.js && node --check src/model.js && node --check src/emoji.js && node --check src/rich.js && node --check src/viewer.js && node --test tests/model.test.js tests/full-height.test.js tests/windows-icon.test.cjs"
+    "check": "node --check src/calendar.js && node --check src/history-ui.js && node --check src/icons.js && node --check src/workspace.js && node --check src/diagnostics.js && node --check src/full-height.js && node --check src/features.js && node --check src/app.js && node --check src/model.js && node --check src/emoji.js && node --check src/rich.js && node --check src/viewer.js && node --check src/video-player.js && node --check src/video-viewer.js && node --test tests/model.test.js tests/full-height.test.js tests/windows-icon.test.cjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.1",

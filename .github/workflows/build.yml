@@ -67,6 +67,23 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run check
       - run: npm run icons
+      - name: Locate or install FFmpeg for local compatibility fixture
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            if [[ "${{ matrix.label }}" == "macos-arm64" ]]; then
+              brew install ffmpeg
+            else
+              choco install ffmpeg -y --no-progress
+            fi
+          fi
+          ffmpeg_path=$(command -v ffmpeg || true)
+          if [[ "${{ matrix.label }}" == "windows-x64" ]]; then
+            if [[ -z "$ffmpeg_path" ]]; then ffmpeg_path="/c/ProgramData/chocolatey/bin/ffmpeg.exe"; fi
+            ffmpeg_path=$(cygpath -w "$ffmpeg_path")
+          fi
+          echo "TALK_RS_FFMPEG=$ffmpeg_path" >> "$GITHUB_ENV"
+          echo "TALK_RS_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
       - name: Test Rust protocol helpers
         run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
       - name: Compile and bundle
@@ -128,6 +145,8 @@ jobs:
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag — Attachment Storage Fix" --latest --notes-file release-notes.md
           elif [[ "$tag" == "v1.9.3" ]]; then
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag — Chat Viewport and Editing Fix" --latest --notes-file release-notes.md
+          elif [[ "$tag" == "v2.0.3" ]]; then
+            gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag (preview)" --prerelease --latest=false --notes-file release-notes.md
           elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             gh release create "$tag" release/* --target "$GITHUB_SHA" --title "Talk Desktop RS $tag" --latest --notes-file release-notes.md
           else

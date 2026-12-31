@@ -75,7 +75,7 @@ struct Calls { baseline:HashMap<String,HashMap<String,i64>>,alerts:HashMap<(Stri
 #[derive(Clone,Default)]
 struct UnreadRoom{count:u64,last:u64}
 #[derive(Default)]
-struct Unread{accounts:HashMap<String,HashMap<String,UnreadRoom>>,current:Option<(String,String,bool)>,shown:Option<u64>}
+struct Unread{accounts:HashMap<String,HashMap<String,UnreadRoom>>,current:Option<(String,String,bool)>,shown:Option<u64>,tray_light:Option<bool>}
 struct Desktop { settings:Mutex<Settings>,calls:Mutex<Calls>,unread:Mutex<Unread>,file:PathBuf,tray_available:bool,shortcut:bool }
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
@@ -189,14 +189,32 @@ fn tray_icon(unread:bool)->tauri::Result<tauri::image::Image<'static>>{
  let bytes:&'static [u8]=if unread{include_bytes!("../icons/runtime-template-unread.png")}else{include_bytes!("../icons/runtime-template.png")};
  tauri::image::Image::from_bytes(bytes)
 }
+// The Windows taskbar follows SystemUsesLightTheme, not the application's theme.
+#[cfg(target_os="windows")]
+fn tray_light()->bool{
+ use std::ffi::c_void;
+ #[link(name="advapi32")]
+ extern "system" {fn RegGetValueW(key:isize,sub:*const u16,value:*const u16,flags:u32,kind:*mut u32,data:*mut c_void,len:*mut u32)->i32;}
+ let sub:Vec<u16>=r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize".encode_utf16().chain(Some(0)).collect();
+ let value:Vec<u16>="SystemUsesLightTheme".encode_utf16().chain(Some(0)).collect();
+ let mut light=0u32;let mut len=4u32;
+ let result=unsafe{RegGetValueW(0x80000001u32 as i32 as isize,sub.as_ptr(),value.as_ptr(),0x18,std::ptr::null_mut(),(&mut light as *mut u32).cast(),&mut len)};
+ result!=0||light==0
+}
+#[cfg(not(target_os="windows"))]
+fn tray_light()->bool{false}
 #[cfg(not(target_os="macos"))]
 fn tray_icon(unread:bool)->tauri::Result<tauri::image::Image<'static>>{
- let bytes:&'static [u8]=if unread{include_bytes!("../icons/runtime-unread.png")}else{include_bytes!("../icons/runtime-app.png")};
+ let bytes:&'static [u8]=match (tray_light(),unread){
+ (true,true)=>include_bytes!("../icons/runtime-light-unread.png"),
+ (true,false)=>include_bytes!("../icons/runtime-light.png"),
+ (false,true)=>include_bytes!("../icons/runtime-unread.png"),
+ (false,false)=>include_bytes!("../icons/runtime-app.png")};
  tauri::image::Image::from_bytes(bytes)
 }
 fn update_badges(app:&tauri::AppHandle,force:bool){
  let desktop=app.state::<Desktop>();
- let (count,changed)=match desktop.unread.lock(){Ok(mut u)=>{let count=total_unread(&u);let changed=force||u.shown!=Some(count);u.shown=Some(count);(count,changed)},Err(_)=>return};
+ let (count,changed)=match desktop.unread.lock(){Ok(mut u)=>{let count=total_unread(&u);let light=tray_light();let changed=force||u.shown!=Some(count)||u.tray_light!=Some(light);u.shown=Some(count);u.tray_light=Some(light);(count,changed)},Err(_)=>return};
  let calls=desktop.calls.lock().map(|c|c.alerts.len()).unwrap_or(0);
  if let Some(tray)=app.tray_by_id("talk-tray"){
   let _=tray.set_tooltip(Some(format!("Talk Desktop RS · {count} unread · {calls} call alerts")));
@@ -287,15 +305,12 @@ mod tests{
   assert_eq!(idle.width(),if cfg!(target_os="macos"){36}else{32});
   assert_eq!(idle.rgba()[3],0);
   assert_ne!(idle.rgba(),unread.rgba());
-  let k=(idle.width() as usize*79/100*idle.width() as usize+idle.width() as usize*79/100)*4;
+  let k=(idle.width() as usize*84/100*idle.width() as usize+idle.width() as usize*84/100)*4;
   assert_eq!(unread.rgba()[k+3],255);
-  #[cfg(not(target_os="macos"))]
-  {assert_eq!(idle.rgba(),tauri::image::Image::from_bytes(include_bytes!("../icons/runtime-app.png")).unwrap().rgba());assert_eq!(&unread.rgba()[k..k+4],&[220,38,58,255]);}
-  #[cfg(target_os="macos")]
   for image in [idle,unread]{
    assert!(image.rgba().chunks_exact(4).any(|p|p[3]==0));
    assert!(image.rgba().chunks_exact(4).any(|p|p[3]==255));
-   assert!(image.rgba().chunks_exact(4).all(|p|p[3]==0||p[..3]==[0,0,0]));
+   assert!(image.rgba().chunks_exact(4).all(|p|p[3]==0||p[0]==p[1]&&p[1]==p[2]));
   }
  }
  #[test]fn desktop_link_scope(){

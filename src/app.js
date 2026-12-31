@@ -36,6 +36,7 @@ function imageRequest(key,args){
 function cancelImageJob(job){job.cancelled=true;job.resolve(null);if(pendingImages.get(job.key)===job)pendingImages.delete(job.key);}
 function cancelQueuedMedia(){for(let i=imageQueue.length-1;i>=0;i--){const job=imageQueue[i];if(job.args.kind==="preview"||job.args.kind==="user_avatar"){cancelImageJob(job);imageQueue.splice(i,1);}}}
 function clearMedia(id){
+ if(id===selected)window.RSVideo?.stop();
  const belongs=k=>k==="p:"+id||k.startsWith("u:"+id+"|")||k.startsWith("a:"+id+"|")||k.startsWith("f:"+id+":");
  for(const key of avatarCache.keys())if(belongs(key))avatarCache.delete(key);
  for(const key of imageFailures.keys())if(belongs(key))imageFailures.delete(key);
@@ -167,7 +168,7 @@ function contextMessage(m,mode){
 const previewCallbacks=new WeakMap();
 function previewImage(a,file){return imageRequest("f:"+a+":"+file.id,{id:a,kind:"preview",token:null,fileId:file.id});}
 function showViewer(a,file){invoke("open_image_window",{id:a,fileId:file.id,name:file.name}).catch(e=>notice(fail(e)));}
-function isVideo(file){return /^video\//.test(file.mime)||(!/^audio\//.test(file.mime)&&/\.(mp4|m4v|mov)$/i.test(file.name));}
+function isVideo(file){return /^video\//.test(file.mime)||(!/^audio\//.test(file.mime)&&/\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(file.name));}
 function renderAttachment(file,a){
  const card=make("div",null,"attachmentCard");
  const image=/^image\//.test(file.mime)||/\.(png|jpe?g|webp|gif|heic|heif|avif)$/i.test(file.name);
@@ -189,8 +190,14 @@ function renderAttachment(file,a){
   if(messageObserver){previewCallbacks.set(card,load);messageObserver.observe(card);}else load();
  }
  if(isVideo(file)){
-  const play=button("▶  Play video",async()=>{const c=nowRoom();play.disabled=true;play.textContent="Loading video…";try{const data=await invoke("video_file",{id:a,fileId:file.id});if(!current(c)||!card.isConnected)return;const video=make("video");video.controls=true;video.playsInline=true;video.preload="metadata";video.src=data;video.onerror=()=>{if(current(c)&&card.isConnected)notice("This video cannot be decoded here. Download the original or open it in the browser.");};play.replaceWith(video);void video.play().catch(()=>{});}catch(e){if(current(c))notice(fail(e));play.disabled=false;play.textContent="▶  Play video";}},"playVideo","Play video "+file.name);
-  card.classList.add("videoAttachment");card.append(play);
+  card.classList.add("videoAttachment");
+  const c=nowRoom();
+  window.RSVideo.mount(card,{
+   load:compatible=>invoke("video_file",{id:a,fileId:file.id,compatible}),
+   alive:()=>current(c)&&card.isConnected,
+   poster:()=>new Promise(resolve=>{const load=()=>previewImage(a,file).then(resolve);if(messageObserver){previewCallbacks.set(card,load);messageObserver.observe(card);}else load();}),
+   openWindow:()=>invoke("open_video_window",{id:a,fileId:file.id,name:file.name}).catch(e=>notice(fail(e)))
+  });
  }
  if(!isVideo(file)&&(/^audio\//.test(file.mime)||/\.(m4a|ogg|webm|mp3|wav)$/i.test(file.name))){const play=button("▶",async()=>{const c=nowRoom();play.disabled=true;try{const data=await invoke("audio_file",{id:a,fileId:file.id});if(!current(c)||!card.isConnected)return;const audio=make("audio");audio.controls=true;audio.src=data;play.replaceWith(audio);void audio.play().catch(()=>{});}catch(e){if(current(c))notice(fail(e));play.disabled=false;}},"playAudio","Play audio");play.setAttribute("aria-label","Play audio");const voice=make("div",null,"voiceRow");voice.append(play,make("span","Voice / audio","voiceCaption"));card.append(voice);}
  const tools=make("div",null,"attachmentTools");const download=button(null,()=>{const c=nowRoom();invoke("download_file",{id:a,fileId:file.id,name:file.name}).then(path=>{if(current(c))notice("Saved: "+path)}).catch(e=>{if(current(c))notice(fail(e))})}, "downloadAttachment", "Download "+file.name);download.setAttribute("aria-label","Download "+file.name);download.append(window.RSIcon("download"));const open=button(null,()=>invoke("open_file",{id:a,fileId:file.id}).catch(e=>notice(fail(e))),"fileOpen","Open "+file.name+" in browser");open.setAttribute("aria-label","Open "+file.name+" in browser");open.append(window.RSIcon("file"),make("span",file.name),window.RSIcon("external"));tools.append(open,download);card.append(tools);return card;
@@ -528,7 +535,7 @@ function stagedFiles(){return attachmentDrafts.get(roomKey(selected,token))||[];
 let draftPreviewUrls=[];
 function clearDraftPreviews(){for(const url of draftPreviewUrls)URL.revokeObjectURL(url);draftPreviewUrls=[];}
 function draftPreview(file){
- const isImage=/^image\/(png|jpeg|gif|webp|bmp|avif|heic|heif)$/i.test(file.type)||/\.(png|jpe?g|gif|webp|bmp|avif|heic|heif)$/i.test(file.name),isVideo=/^video\//i.test(file.type)||/\.(mp4|mov|webm|m4v)$/i.test(file.name);
+ const isImage=/^image\/(png|jpeg|gif|webp|bmp|avif|heic|heif)$/i.test(file.type)||/\.(png|jpe?g|gif|webp|bmp|avif|heic|heif)$/i.test(file.name),isVideo=/^video\//i.test(file.type)||/\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(file.name);
  if(!isImage&&!isVideo)return null;
  const wrap=make("div",null,"draftPreview"),fallback=make("span",isVideo?"▶":"▧","draftPreviewFallback"),url=URL.createObjectURL(file);draftPreviewUrls.push(url);wrap.append(fallback);
  const media=make(isImage?"img":"video");media.hidden=true;media.onerror=()=>{media.hidden=true;fallback.hidden=false;};if(isImage){media.alt="Preview of "+file.name;media.onload=()=>{media.hidden=false;fallback.hidden=true;};}else{media.muted=true;media.playsInline=true;media.preload="auto";media.onloadeddata=()=>{media.hidden=false;fallback.hidden=true;};}media.src=url;wrap.append(media);return wrap;

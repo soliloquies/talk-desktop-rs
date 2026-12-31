@@ -38,23 +38,23 @@ test('DIB preserves alpha, channel order and bottom-up rows', () => {
   assert.deepEqual([...down.subarray(40,44)],[153,51,153,160]);
 });
 
-test('runtime art uses the ICO 32px frame with an independent unread badge and monochrome template', () => {
+test('both status bars extract identical monochrome ink, preserve transparency and separate unread dot', () => {
   const rgba=Buffer.alloc(256*256*4);
   for(let y=16;y<240;y++)for(let x=16;x<240;x++){
-    const k=(y*256+x)*4;const white=x>80&&x<160&&y>80&&y<160;
-    rgba.set(white?[255,255,255,255]:[49,120,210,255],k);
+    const k=(y*256+x)*4;const ink=x>64&&x<180&&y>64&&y<180;
+    rgba.set(ink?[30,90,160,255]:[220,235,250,255],k);
   }
-  const [win,unread,mac,macUnread]=runtimeIcons(rgba);
-  const frame=dib(rgba,256,32);
-  for(let y=0;y<32;y++)for(let x=0;x<32;x++){
-    const p=40+((31-y)*32+x)*4,q=(y*32+x)*4;
-    assert.deepEqual([...win.data.subarray(q,q+4)],[frame[p+2],frame[p+1],frame[p],frame[p+3]]);
+  const [win,unread,light,lightUnread,mac,macUnread]=runtimeIcons(rgba);
+  for(const [black,white] of [[win,light],[unread,lightUnread]]) {
+    for(let p=0;p<black.data.length;p+=4){
+      assert.equal(black.data[p+3],white.data[p+3]);
+      if(black.data[p+3]){assert.equal(black.data[p],0);assert.equal(white.data[p],255);}
+    }
   }
-  const center=(25*32+25)*4;
-  assert.deepEqual([...unread.data.subarray(center,center+4)],[220,38,58,255]);
-  assert.equal(win.data[3],0);
+  assert.equal(win.data[(5*32+5)*4+3],0);
+  assert.equal(win.data[(16*32+16)*4+3],255);
+  assert.equal(unread.data[(26*32+26)*4+3],255);
+  assert.equal(unread.data[(26*32+20)*4+3],0);
   assert.equal(mac.data[(18*36+18)*4+3],255);
-  assert.equal(mac.data[(6*36+6)*4+3],0);
-  assert.ok(mac.data.every((v,i)=>i%4===3||v===0));
   assert.notDeepEqual(mac.data,macUnread.data);
 });

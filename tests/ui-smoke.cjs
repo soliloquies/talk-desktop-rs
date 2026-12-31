@@ -284,6 +284,26 @@ const {version}=require('../package.json');
  await viewer.locator('#canvas').hover();await viewer.mouse.wheel(0,-100);
  assert.equal(await viewer.evaluate(()=>window.__calls.filter(x=>x.cmd==='viewer_image'&&x.args.original).length),1);
  assert.equal(await viewer.locator('#close').count(),0);await viewer.keyboard.press('Escape');assert.equal(await viewer.evaluate(()=>window.__calls.filter(x=>x.cmd==='viewer_close').length),1);await viewer.close();
+ // An invalid native MOV must fall back exactly once, with scoped arguments.
+ const videoViewer=await browser.newPage({viewport:{width:900,height:640}});
+ videoViewer.on('pageerror',e=>errors.push(String(e)));
+ await videoViewer.addInitScript(()=>{
+  window.__calls=[];window.__TAURI__={core:{invoke:async(cmd,args)=>{
+   window.__calls.push({cmd,args});
+   if(cmd==='viewer_info')return {name:'portrait.MOV',video:true};
+   if(cmd==='viewer_video'){
+    if(args.compatible)throw 'Local FFmpeg unavailable';
+    return 'data:video/quicktime;base64,AAAAAA==';
+   }
+   return {};
+  }}};
+ });
+ await videoViewer.goto(require('node:url').pathToFileURL(require('node:path').resolve('src/video-viewer.html')).href);
+ await videoViewer.getByText('Local FFmpeg unavailable').waitFor();
+ assert.deepEqual(await videoViewer.evaluate(()=>window.__calls.filter(x=>x.cmd==='viewer_video').map(x=>x.args)),[{compatible:false},{compatible:true}]);
+ await videoViewer.getByRole('button',{name:'Open original in Nextcloud ↗'}).click();
+ assert.ok(await videoViewer.evaluate(()=>window.__calls.some(x=>x.cmd==='viewer_file')));
+ await videoViewer.close();
  page.on('dialog',dialog=>dialog.accept());
  await page.locator('#fullTalk').click();
  await page.getByRole('button',{name:/second ·/}).click();
